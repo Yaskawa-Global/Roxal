@@ -176,9 +176,10 @@ fi
 # --- ANTLR4 command-line tool (Java-based parser generator, used at build time) ---
 # The pip package downloads the correct jar when invoked with -v 4.13.1.
 if should_build antlr4; then
-    if ! python3 -c "import antlr4_tools" &>/dev/null; then
+    if ! python3 -c "import antlr4_tool_runner" &>/dev/null; then
         echo "=== Installing antlr4-tools (pip) ==="
-        python3 -m pip install --user --upgrade antlr4-tools
+        python3 -m pip install --user --upgrade --break-system-packages antlr4-tools 2>/dev/null \
+            || python3 -m pip install --user --upgrade antlr4-tools
     fi
 fi
 
