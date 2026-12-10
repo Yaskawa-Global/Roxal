@@ -1,6 +1,17 @@
 cmake_minimum_required(VERSION 3.13)  # add_link_options / target_link_options
 
 project(roxal VERSION 0.8.52 LANGUAGES CXX C)
+
+# Roxal also builds inside another project, through add_subdirectory().  Paths
+# here therefore use roxal_SOURCE_DIR and roxal_BINARY_DIR (this project's
+# folders), never CMAKE_SOURCE_DIR or CMAKE_BINARY_DIR (the top-level project's).
+if(CMAKE_SOURCE_DIR STREQUAL roxal_SOURCE_DIR)
+    set(_roxal_top_level ON)
+else()
+    set(_roxal_top_level OFF)
+endif()
+option(ROXAL_BUILD_TESTS "Build and register Roxal's tests (default: only when Roxal is the top-level project)" ${_roxal_top_level})
+unset(_roxal_top_level)
 set(ROXAL_PRERELEASE "pre" CACHE STRING "SemVer prerelease label (e.g. alpha.1, rc.1)")
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -46,7 +57,9 @@ endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-enable_testing()
+if(ROXAL_BUILD_TESTS)
+    enable_testing()
+endif()
 
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-fmax-errors=1)
@@ -196,7 +209,7 @@ endif()
 set(ROXAL_PROJECT_VERSION "${PROJECT_VERSION}")
 execute_process(
     COMMAND git rev-parse --short HEAD
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    WORKING_DIRECTORY ${roxal_SOURCE_DIR}
     OUTPUT_VARIABLE ROXAL_GIT_HASH
     OUTPUT_STRIP_TRAILING_WHITESPACE
     ERROR_QUIET
@@ -234,7 +247,7 @@ find_package(PkgConfig REQUIRED)
 #
 # From-source dependencies (see install-deps.sh)
 #
-set(ROXAL_DEPS_DIR "${CMAKE_SOURCE_DIR}/deps")
+set(ROXAL_DEPS_DIR "${roxal_SOURCE_DIR}/deps")
 
 # Eigen — check: explicit override, then deps/eigen
 if(NOT DEFINED Eigen3_ROOT)
@@ -608,8 +621,8 @@ if(ROXAL_ENABLE_TRITON)
     protobuf_generate(
         LANGUAGE cpp
         OUT_VAR ROXAL_TRITON_PROTO_SRCS
-        PROTOS "${CMAKE_SOURCE_DIR}/third_party/triton/triton_inference.proto"
-        IMPORT_DIRS "${CMAKE_SOURCE_DIR}/third_party/triton"
+        PROTOS "${roxal_SOURCE_DIR}/third_party/triton/triton_inference.proto"
+        IMPORT_DIRS "${roxal_SOURCE_DIR}/third_party/triton"
         PROTOC_OUT_DIR "${ROXAL_TRITON_PROTO_DIR}")
     set_source_files_properties(${ROXAL_TRITON_PROTO_SRCS} PROPERTIES COMPILE_OPTIONS "-w")
     list(FILTER ROXAL_TRITON_PROTO_SRCS INCLUDE REGEX "\\.cc$")
@@ -635,7 +648,7 @@ set(MAIN_SOURCE compiler/roxal.cpp)
 #
 # Custom command to generate ANTLR4 parser and lexer
 
-set(GENERATED_DIR ${CMAKE_SOURCE_DIR}/compiler/cpp-gen)
+set(GENERATED_DIR ${roxal_SOURCE_DIR}/compiler/cpp-gen)
 
 # List every file ANTLR will create
 set(GENERATED_SOURCES
@@ -645,7 +658,7 @@ set(GENERATED_SOURCES
     ${GENERATED_DIR}/RoxalBaseVisitor.cpp)
 
 # Path to the .g4 file
-set(GRAMMAR_FILE ${CMAKE_SOURCE_DIR}/compiler/Roxal.g4)
+set(GRAMMAR_FILE ${roxal_SOURCE_DIR}/compiler/Roxal.g4)
 
 
 # Custom command to generate ANTLR4 parser and lexer
@@ -665,16 +678,16 @@ add_custom_target(generate_parser
 
 
 # include the project root directory
-include_directories(${CMAKE_HOME_DIRECTORY})
+include_directories(${roxal_SOURCE_DIR})
 
 # Add the include directories
 include_directories(
     ${antlr4_ROOT}/include/antlr4-runtime
     compiler/cpp-gen
-    ${CMAKE_SOURCE_DIR}/compiler
-    ${CMAKE_SOURCE_DIR}/compiler/grpc
-    ${CMAKE_SOURCE_DIR}/compiler/dds
-    ${CMAKE_SOURCE_DIR}/compiler/qt
+    ${roxal_SOURCE_DIR}/compiler
+    ${roxal_SOURCE_DIR}/compiler/grpc
+    ${roxal_SOURCE_DIR}/compiler/dds
+    ${roxal_SOURCE_DIR}/compiler/qt
 )
 
 # Build the dataflow engine library.  Must come after the include_directories()
@@ -685,10 +698,21 @@ add_subdirectory(dataflow)
 
 link_directories(
     ${antlr4_ROOT}/lib
-    ${CMAKE_SOURCE_DIR}/cpp-gen
+    ${roxal_SOURCE_DIR}/cpp-gen
     ${LIBFFI_LIBRARY_DIRS}
     ${PCRE2_LIBRARY_DIRS}
 )
+
+# Some dependencies are linked by name (antlr4-runtime, ffi, pcre2-8) and found
+# through the folders above.  link_directories() covers only the targets of this
+# directory, so roxalast and roxalcore also pass the folders on with
+# target_link_directories(PUBLIC): a parent project that links them finds the
+# libraries too.
+set(_roxal_link_dirs)
+if(antlr4_ROOT)
+    list(APPEND _roxal_link_dirs "${antlr4_ROOT}/lib")
+endif()
+list(APPEND _roxal_link_dirs ${LIBFFI_LIBRARY_DIRS} ${PCRE2_LIBRARY_DIRS})
 
 # Add libffi include directories discovered via pkg-config
 if(ROXAL_ENABLE_FFI AND LIBFFI_INCLUDE_DIRS)
@@ -716,6 +740,7 @@ target_link_libraries(roxalast PUBLIC
     ${ROXAL_UNICODE_LIBRARIES}
     pthread
 )
+target_link_directories(roxalast PUBLIC ${_roxal_link_dirs})
 target_compile_options(roxalast PRIVATE
     $<$<CONFIG:DEBUG>:-fPIC -Wno-attributes -Werror=return-type -g -fmax-errors=1>
     $<$<CONFIG:RELEASE>:-O3>
@@ -813,75 +838,77 @@ target_link_libraries(roxal_abi INTERFACE
     $<$<BOOL:${ROXAL_ENABLE_XML}>:pugixml::pugixml>
 )
 
-# Backend-parity tests for the Roxal-owned text abstraction.  The same target
-# is compiled by each CMake backend configuration.
-add_executable(roxal_ustring_test core/ustring_test.cpp)
-target_link_libraries(roxal_ustring_test PRIVATE roxal_abi ${ROXAL_UNICODE_LIBRARIES})
-add_test(NAME RoxalUString COMMAND roxal_ustring_test)
+if(ROXAL_BUILD_TESTS)
+    # Backend-parity tests for the Roxal-owned text abstraction.  The same target
+    # is compiled by each CMake backend configuration.
+    add_executable(roxal_ustring_test core/ustring_test.cpp)
+    target_link_libraries(roxal_ustring_test PRIVATE roxal_abi ${ROXAL_UNICODE_LIBRARIES})
+    add_test(NAME RoxalUString COMMAND roxal_ustring_test)
 
-# Subscribe/cancel/drain contract of the shared callback registry (df::Signal
-# change callbacks, DataflowEngine tick callbacks, bare property observers).
-add_executable(roxal_callback_registry_test
-    core/CallbackRegistry_test.cpp
-    core/Output.cpp)
-target_link_libraries(roxal_callback_registry_test PRIVATE roxal_abi pthread)
-add_test(NAME RoxalCallbackRegistry COMMAND roxal_callback_registry_test)
+    # Subscribe/cancel/drain contract of the shared callback registry (df::Signal
+    # change callbacks, DataflowEngine tick callbacks, bare property observers).
+    add_executable(roxal_callback_registry_test
+        core/CallbackRegistry_test.cpp
+        core/Output.cpp)
+    target_link_libraries(roxal_callback_registry_test PRIVATE roxal_abi pthread)
+    add_test(NAME RoxalCallbackRegistry COMMAND roxal_callback_registry_test)
 
-# Output event/view fidelity, sink rejection containment, and the standalone
-# console sink's compatibility behavior.
-add_executable(roxal_output_test core/Output_test.cpp core/Output.cpp)
-target_link_libraries(roxal_output_test PRIVATE roxal_abi pthread)
-add_test(NAME RoxalOutput COMMAND roxal_output_test)
+    # Output event/view fidelity, sink rejection containment, and the standalone
+    # console sink's compatibility behavior.
+    add_executable(roxal_output_test core/Output_test.cpp core/Output.cpp)
+    target_link_libraries(roxal_output_test PRIVATE roxal_abi pthread)
+    add_test(NAME RoxalOutput COMMAND roxal_output_test)
 
-# fileio's path operations (FileOps has no VM dependency): the fallback paths
-# and mid-operation failures a .rox test cannot provoke.
-if(ROXAL_ENABLE_FILEIO AND NOT EMSCRIPTEN)
-    add_executable(roxal_fileops_test compiler/fileops_test.cpp compiler/FileOps.cpp)
-    target_include_directories(roxal_fileops_test PRIVATE ${CMAKE_SOURCE_DIR}/compiler)
-    add_test(NAME RoxalFileOps COMMAND roxal_fileops_test)
-endif()
-
-# Which failed gRPC calls are temporary (UnavailableError) and which raise for
-# good: shared by the grpc module and ai.nn's Triton client.
-if(ROXAL_ENABLE_GRPC AND NOT EMSCRIPTEN)
-    add_executable(roxal_grpc_status_test
-        compiler/grpc/GrpcStatus_test.cpp compiler/grpc/GrpcStatus.cpp)
-    if(ROXAL_GRPC_FROM_SOURCE)
-        target_link_libraries(roxal_grpc_status_test PRIVATE gRPC::grpc++)
-    else()
-        target_include_directories(roxal_grpc_status_test PRIVATE ${GRPC_INCLUDE_DIRS})
+    # fileio's path operations (FileOps has no VM dependency): the fallback paths
+    # and mid-operation failures a .rox test cannot provoke.
+    if(ROXAL_ENABLE_FILEIO AND NOT EMSCRIPTEN)
+        add_executable(roxal_fileops_test compiler/fileops_test.cpp compiler/FileOps.cpp)
+        target_include_directories(roxal_fileops_test PRIVATE ${roxal_SOURCE_DIR}/compiler)
+        add_test(NAME RoxalFileOps COMMAND roxal_fileops_test)
     endif()
-    add_test(NAME RoxalGrpcStatus COMMAND roxal_grpc_status_test)
-endif()
 
-# The vendored Triton protocol messages: field numbers pinned to Triton's, and
-# the inference messages ai.nn writes and reads with tensor bytes outside them.
-if(ROXAL_ENABLE_TRITON)
-    add_executable(roxal_triton_proto_test
-        compiler/nn/TritonProto_test.cpp compiler/nn/TritonInfer.cpp compiler/nn/BytesElements.cpp
-        ${ROXAL_TRITON_PROTO_SRCS})
-    target_include_directories(roxal_triton_proto_test PRIVATE compiler/nn)
-    if(ROXAL_GRPC_FROM_SOURCE)
-        target_link_libraries(roxal_triton_proto_test PRIVATE gRPC::grpc++ protobuf::libprotobuf)
-    else()
-        target_include_directories(roxal_triton_proto_test PRIVATE ${GRPC_INCLUDE_DIRS})
-        target_link_libraries(roxal_triton_proto_test PRIVATE ${GRPC_LIBRARIES} protobuf::libprotobuf)
+    # Which failed gRPC calls are temporary (UnavailableError) and which raise for
+    # good: shared by the grpc module and ai.nn's Triton client.
+    if(ROXAL_ENABLE_GRPC AND NOT EMSCRIPTEN)
+        add_executable(roxal_grpc_status_test
+            compiler/grpc/GrpcStatus_test.cpp compiler/grpc/GrpcStatus.cpp)
+        if(ROXAL_GRPC_FROM_SOURCE)
+            target_link_libraries(roxal_grpc_status_test PRIVATE gRPC::grpc++)
+        else()
+            target_include_directories(roxal_grpc_status_test PRIVATE ${GRPC_INCLUDE_DIRS})
+        endif()
+        add_test(NAME RoxalGrpcStatus COMMAND roxal_grpc_status_test)
     endif()
-    add_test(NAME RoxalTritonProto COMMAND roxal_triton_proto_test)
 
-    # Deploying a model from its files: which files, their content-addressed
-    # name, placing them in a shared repository, the upload request.
-    add_executable(roxal_triton_deploy_test
-        compiler/nn/TritonDeploy_test.cpp compiler/nn/TritonDeploy.cpp ${ROXAL_TRITON_PROTO_SRCS})
-    target_include_directories(roxal_triton_deploy_test PRIVATE compiler/nn)
-    if(ROXAL_GRPC_FROM_SOURCE)
-        target_link_libraries(roxal_triton_deploy_test PRIVATE gRPC::grpc++ protobuf::libprotobuf)
-    else()
-        target_include_directories(roxal_triton_deploy_test PRIVATE ${GRPC_INCLUDE_DIRS})
-        target_link_libraries(roxal_triton_deploy_test PRIVATE ${GRPC_LIBRARIES} protobuf::libprotobuf)
+    # The vendored Triton protocol messages: field numbers pinned to Triton's, and
+    # the inference messages ai.nn writes and reads with tensor bytes outside them.
+    if(ROXAL_ENABLE_TRITON)
+        add_executable(roxal_triton_proto_test
+            compiler/nn/TritonProto_test.cpp compiler/nn/TritonInfer.cpp compiler/nn/BytesElements.cpp
+            ${ROXAL_TRITON_PROTO_SRCS})
+        target_include_directories(roxal_triton_proto_test PRIVATE compiler/nn)
+        if(ROXAL_GRPC_FROM_SOURCE)
+            target_link_libraries(roxal_triton_proto_test PRIVATE gRPC::grpc++ protobuf::libprotobuf)
+        else()
+            target_include_directories(roxal_triton_proto_test PRIVATE ${GRPC_INCLUDE_DIRS})
+            target_link_libraries(roxal_triton_proto_test PRIVATE ${GRPC_LIBRARIES} protobuf::libprotobuf)
+        endif()
+        add_test(NAME RoxalTritonProto COMMAND roxal_triton_proto_test)
+
+        # Deploying a model from its files: which files, their content-addressed
+        # name, placing them in a shared repository, the upload request.
+        add_executable(roxal_triton_deploy_test
+            compiler/nn/TritonDeploy_test.cpp compiler/nn/TritonDeploy.cpp ${ROXAL_TRITON_PROTO_SRCS})
+        target_include_directories(roxal_triton_deploy_test PRIVATE compiler/nn)
+        if(ROXAL_GRPC_FROM_SOURCE)
+            target_link_libraries(roxal_triton_deploy_test PRIVATE gRPC::grpc++ protobuf::libprotobuf)
+        else()
+            target_include_directories(roxal_triton_deploy_test PRIVATE ${GRPC_INCLUDE_DIRS})
+            target_link_libraries(roxal_triton_deploy_test PRIVATE ${GRPC_LIBRARIES} protobuf::libprotobuf)
+        endif()
+        add_test(NAME RoxalTritonDeploy COMMAND roxal_triton_deploy_test
+                 WORKING_DIRECTORY ${roxal_SOURCE_DIR})
     endif()
-    add_test(NAME RoxalTritonDeploy COMMAND roxal_triton_deploy_test
-             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endif()
 
 # Build the static library containing the core compiler and VM
@@ -913,6 +940,7 @@ target_link_libraries(roxalcore
         # Qt is intentionally NOT linked here — the qt module is a dlopen'd plugin
         # (libroxalqt.so), so roxalcore and the roxal binary carry no Qt dependency.
 )
+target_link_directories(roxalcore PUBLIC ${_roxal_link_dirs})
 
 
 # Set compile options based on the build type
@@ -924,7 +952,7 @@ target_compile_options(roxalcore PRIVATE
 # Phase-A characterization of the current public execution lifetimes.  This
 # intentionally remains a native host test; Phase G adds the cross-platform
 # periodic-driver harness for the replacement API.
-if(NOT EMSCRIPTEN)
+if(ROXAL_BUILD_TESTS AND NOT EMSCRIPTEN)
     add_executable(roxal_execution_contract_test
         tests/embedded_execution_contract_test.cpp)
     target_link_libraries(roxal_execution_contract_test PRIVATE roxalcore)
@@ -1024,7 +1052,7 @@ if(ROXAL_ENABLE_QT)
     )
     # Build the plugin next to the roxal binary so the dlopen factory (which searches
     # the executable's directory first) finds it without extra configuration.
-    set_target_properties(roxalqt PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    set_target_properties(roxalqt PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${roxal_BINARY_DIR})
 endif()
 
 
@@ -1046,14 +1074,16 @@ if(ROXAL_BUILD_MAIN)
 
     # --no-ctest: runtests.py otherwise also runs the C++ test programs
     # registered here, which ctest already runs on their own.
-    add_test(NAME RoxalSourceTests
-        COMMAND python3 ${CMAKE_SOURCE_DIR}/runtests.py --no-ctest
-    )
+    if(ROXAL_BUILD_TESTS)
+        add_test(NAME RoxalSourceTests
+            COMMAND python3 ${roxal_SOURCE_DIR}/runtests.py --no-ctest
+        )
 
-    set_tests_properties(RoxalSourceTests PROPERTIES
-        PASS_REGULAR_EXPRESSION ".*"
-        FAIL_REGULAR_EXPRESSION ".*FAIL.*"
-    )
+        set_tests_properties(RoxalSourceTests PROPERTIES
+            PASS_REGULAR_EXPRESSION ".*"
+            FAIL_REGULAR_EXPRESSION ".*FAIL.*"
+        )
+    endif()
 endif()
 
 
@@ -1082,19 +1112,28 @@ endif()
 # moment an ABI header includes a dependency's header, every host inherits that
 # dependency's include path just to compile a pointer member.
 set(_roxal_abi_incs_export
-    "${CMAKE_SOURCE_DIR}"
-    "${CMAKE_SOURCE_DIR}/core"
-    "${CMAKE_SOURCE_DIR}/compiler"
-    "${CMAKE_SOURCE_DIR}/compiler/cpp-gen")
+    "${roxal_SOURCE_DIR}"
+    "${roxal_SOURCE_DIR}/core"
+    "${roxal_SOURCE_DIR}/compiler"
+    "${roxal_SOURCE_DIR}/compiler/cpp-gen")
 if(EIGEN3_INCLUDE_DIR)
     list(APPEND _roxal_abi_incs_export "${EIGEN3_INCLUDE_DIR}")
 endif()
 list(REMOVE_DUPLICATES _roxal_abi_incs_export)
+
+# For hosts that add Roxal with add_subdirectory(): link roxal::host.  It
+# carries roxalcore (and through it the ABI definitions and libraries) plus
+# the include directories of Roxal's headers -- what roxal_features.cmake
+# exports to hosts that link a separately built libroxal.a.
+add_library(roxal_host INTERFACE)
+add_library(roxal::host ALIAS roxal_host)
+target_include_directories(roxal_host INTERFACE ${_roxal_abi_incs_export})
+target_link_libraries(roxal_host INTERFACE roxalcore)
 set(_roxal_libffi_export "")
 if(ROXAL_ENABLE_FFI AND EMSCRIPTEN)
     set(_roxal_libffi_export "${LIBFFI_LIBRARIES}")
 endif()
-file(WRITE "${CMAKE_BINARY_DIR}/roxal_features.cmake"
+file(WRITE "${roxal_BINARY_DIR}/roxal_features.cmake"
     # Build configuration, not a feature: hosts link libroxal.a as a prebuilt
     # artifact, so they must compile the roxal headers with a compatible
     # configuration.  CMAKE_BUILD_TYPE controls NDEBUG, which can change struct
@@ -1147,10 +1186,12 @@ file(WRITE "${CMAKE_BINARY_DIR}/roxal_features.cmake"
     "set(ROXAL_HAS_QT ${ROXAL_ENABLE_QT})\n"
 )
 
-add_custom_target(check
-    COMMAND ${CMAKE_COMMAND} --build . --target all
-    COMMAND ${CMAKE_CTEST_COMMAND}
-)
+if(ROXAL_BUILD_TESTS)
+    add_custom_target(check
+        COMMAND ${CMAKE_COMMAND} --build . --target all
+        COMMAND ${CMAKE_CTEST_COMMAND}
+    )
+endif()
 
 
 # ---------------------------------------------------------------------------

@@ -10,22 +10,6 @@ project(dataflow LANGUAGES CXX C)
 
 enable_testing()
 
-list(APPEND CMAKE_PREFIX_PATH "~/.local")
-list(APPEND CMAKE_PREFIX_PATH "/usr/local")
-
-#
-# vcpkg
-
-# Set the relative path to vcpkg (assumed to be at same level as project folder)
-set(VCPKG_ROOT "${CMAKE_SOURCE_DIR}/../../../../vcpkg")
-
-# Point CMake to the vcpkg toolchain file
-set(CMAKE_TOOLCHAIN_FILE "${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE STRING "Vcpkg toolchain file")
-
-# Add the vcpkg installation prefix to CMAKE_PREFIX_PATH
-list(APPEND CMAKE_PREFIX_PATH "${VCPKG_ROOT}/installed/x64-linux")
-
-
 #find_package( Protobuf REQUIRED CONFIG )
 #find_package( gRPC CONFIG REQUIRED )
 
@@ -39,7 +23,7 @@ set(DATAFLOW_SOURCES
 )
 
 # include the project root directory
-include_directories(${CMAKE_HOME_DIRECTORY})
+include_directories(${roxal_SOURCE_DIR})
 
 # Build the library containing the engine implementation
 add_library(dataflow ${DATAFLOW_SOURCES})

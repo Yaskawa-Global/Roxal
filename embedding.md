@@ -14,6 +14,24 @@ There are three shapes. Pick by what your host owns.
 | offers a persistent prompt or console | [fragment session](#2-fragment-session) |
 | owns a periodic loop with a deadline | [embedded driver](#3-embedded-driver) |
 
+**Building a host.** There are two ways to link Roxal into a host:
+
+- **Build Roxal as part of the host's CMake project.** Add it with `add_subdirectory()`, and link `roxal::host`. That target carries `roxalcore`, Roxal's compile definitions, the include directories of its headers, and its libraries.
+  - Set Roxal's options as plain variables before `add_subdirectory()`.
+  - Roxal's tests are off unless Roxal is the top-level project (`ROXAL_BUILD_TESTS`).
+
+  ```cmake
+  set(ROXAL_BUILD_MAIN OFF)     # the host has its own main()
+  set(ROXAL_ENABLE_GRPC ON)
+  add_subdirectory(roxal)
+  target_link_libraries(my_host PRIVATE roxal::host)
+  ```
+
+- **Link a separately built `libroxal.a`.** The host must then:
+  - include the build's `roxal_features.cmake`;
+  - compile Roxal's headers with exactly its `ROXAL_ABI_DEFINITIONS` and `ROXAL_ABI_INCLUDE_DIRS`, because a mismatch silently changes the layout of shared types;
+  - link Roxal's dependencies itself.
+
 ---
 
 ## 1. Synchronous program

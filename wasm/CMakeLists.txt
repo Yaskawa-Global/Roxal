@@ -30,7 +30,7 @@ endif()
 set_target_properties(roxal_wasm PROPERTIES
     OUTPUT_NAME roxal
     SUFFIX ".js"
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/dist"
+    RUNTIME_OUTPUT_DIRECTORY "${roxal_BINARY_DIR}/dist"
 )
 
 # --- .rox stdlib preload -----------------------------------------------------
@@ -42,20 +42,20 @@ set(_wasm_stdlib_stamp "${CMAKE_CURRENT_BINARY_DIR}/stdlib.stamp")
 # CONFIGURE_DEPENDS: without it the glob is evaluated once at configure time, so
 # a newly added module silently misses the preload until someone reconfigures --
 # and the failure looks like "module not found" at runtime, not a build error.
-file(GLOB _wasm_stdlib_rox CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modules/*.rox")
+file(GLOB _wasm_stdlib_rox CONFIGURE_DEPENDS "${roxal_SOURCE_DIR}/modules/*.rox")
 # ai.nn lives in a SUBDIRECTORY (modules/ai/nn.rox), which the top-level glob
 # misses -- without this, `import ai.nn` cannot resolve in the wasm FS at all.
-set(_wasm_ai_nn_rox "${CMAKE_SOURCE_DIR}/modules/ai/nn.rox")
+set(_wasm_ai_nn_rox "${roxal_SOURCE_DIR}/modules/ai/nn.rox")
 # The small test/demo models (~40KB total). NOT the LFS-tracked dfine/phi3
 # files. Mounted at /models for scripts; the test runner mirrors them at
 # /modules/ai for the ../modules/ai/... paths the nn tests use.
 set(_wasm_models
-    "${CMAKE_SOURCE_DIR}/modules/ai/add-sub.onnx"
-    "${CMAKE_SOURCE_DIR}/modules/ai/scale-shift.onnx"
-    "${CMAKE_SOURCE_DIR}/modules/ai/identity-10.onnx"
-    "${CMAKE_SOURCE_DIR}/modules/ai/double-dynamic.onnx"
-    "${CMAKE_SOURCE_DIR}/modules/ai/shift-const3.onnx"
-    "${CMAKE_SOURCE_DIR}/modules/ai/mnist-8.onnx")
+    "${roxal_SOURCE_DIR}/modules/ai/add-sub.onnx"
+    "${roxal_SOURCE_DIR}/modules/ai/scale-shift.onnx"
+    "${roxal_SOURCE_DIR}/modules/ai/identity-10.onnx"
+    "${roxal_SOURCE_DIR}/modules/ai/double-dynamic.onnx"
+    "${roxal_SOURCE_DIR}/modules/ai/shift-const3.onnx"
+    "${roxal_SOURCE_DIR}/modules/ai/mnist-8.onnx")
 set(_wasm_models_stage "${CMAKE_CURRENT_BINARY_DIR}/models")
 
 add_custom_command(
@@ -127,13 +127,13 @@ target_link_options(roxal_wasm PRIVATE
 set(_wasm_asset_outputs "")
 foreach(_asset index.html store-demo.html coi-sw.js)
     add_custom_command(
-        OUTPUT "${CMAKE_BINARY_DIR}/dist/${_asset}"
+        OUTPUT "${roxal_BINARY_DIR}/dist/${_asset}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/${_asset}" "${CMAKE_BINARY_DIR}/dist/${_asset}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/${_asset}" "${roxal_BINARY_DIR}/dist/${_asset}"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${_asset}"
         COMMENT "Staging ${_asset}"
         VERBATIM)
-    list(APPEND _wasm_asset_outputs "${CMAKE_BINARY_DIR}/dist/${_asset}")
+    list(APPEND _wasm_asset_outputs "${roxal_BINARY_DIR}/dist/${_asset}")
 endforeach()
 add_custom_target(roxal_wasm_assets ALL DEPENDS ${_wasm_asset_outputs})
 add_dependencies(roxal_wasm roxal_wasm_assets)
