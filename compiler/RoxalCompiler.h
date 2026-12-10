@@ -570,6 +570,11 @@ protected:
               ObjModuleType* existingModule = asModuleType(existing);
               auto snapshot = existingModule->vars.snapshot();
               for (const auto& entry : snapshot) {
+                  // A name a host imported into the module (ProgramOptions::
+                  // imports) isn't declared by the program: as after an
+                  // `import M.*`, the program may declare it itself.
+                  if (existingModule->importedVars.count(entry.first.hashCode()) != 0)
+                      continue;
                   moduleVarLines[entry.first] = ast::LinePos{};
                   if (existingModule->constVars.find(entry.first.hashCode()) != existingModule->constVars.end())
                       moduleConstLines[entry.first] = ast::LinePos{};

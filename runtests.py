@@ -239,7 +239,7 @@ tests = [
     'importmodule1', 'importstar', 'importsyms', 'importdiamond', 'pkg1/main',
     'import_return_stack',
     'import_folder_init', 'import_folder_single', 'import_comment_before',
-    'import_clash', 'import_asset_sibling',
+    'import_clash', 'import_asset_sibling', 'import_redeclare',
     'cachereload_builtin',
     'method_named_param',
     'annot1', 'annot_import', 'annot_file_level', 'annot_ros_nonidl', 'generic', 'objscopes',
@@ -532,6 +532,8 @@ compute_server_tests = [
     'remote_actor_output_channels',
     'remote_actor_print_forwarded',
     'remote_actor_print_here',
+    'remote_actor_builtin_refs',
+    'remote_actor_call_error',
     'remote_actor_version_mismatch',
     # Keep last: it deliberately raises a fatal VM runtime error on the shared
     # compute test server after verifying diagnostic tee/source presentation.

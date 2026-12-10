@@ -472,18 +472,30 @@ void Thread::act(Value actorInstance)
                                 }
                             }
                         } catch (const std::exception& e) {
-                            VM::emitDiagnostic(
-                                std::string("Remote actor call failed: ") + e.what(),
-                                OutputSeverity::Error, "actor.remote");
+                            // The call failed in transport or in the protocol (a
+                            // remote method's own exception comes back as its
+                            // result). As with a local actor, the awaiting code
+                            // raises it, and a fire-and-forget call reports it.
+                            // Only a lost connection ends the proxy: nothing
+                            // more can be served through it.
+                            auto conn = actorInst->remoteConn.lock();
+                            const bool connectionLost = !conn || !conn->isAlive();
+                            const std::string message = std::string("Remote actor call failed: ") + e.what();
                             if (callInfo.returnPromise != nullptr) {
-                                callInfo.returnPromise->set_value(Value::nilVal());
+                                const char* typeName = connectionLost ? "UnavailableError" : "RuntimeException";
+                                Value exType = vm.loadGlobal(toUnicodeString(typeName)).value_or(Value::nilVal());
+                                callInfo.returnPromise->set_value(
+                                    Value::exceptionVal(Value::stringVal(toUnicodeString(message)), exType));
                                 callInfo.returnPromise = nullptr;
                                 if (!remoteComputeCallState.completionFuture.isNil()) {
                                     asFuture(remoteComputeCallState.completionFuture)->wakeWaiters();
                                     remoteComputeCallState.completionFuture = Value::nilVal();
                                 }
+                            } else {
+                                VM::emitDiagnostic(message, OutputSeverity::Error, "actor.remote");
                             }
-                            quit = true;
+                            if (connectionLost)
+                                quit = true;
                         }
 
                         remoteComputeCallState.clear();

@@ -198,6 +198,9 @@ public:
 
     ptr<BuiltinModule> getBuiltinModule(const ustring& name);
     Value getBuiltinModuleType(const ustring& name);
+    /// The builtin modules loaded so far, eager and lazy: the name that
+    /// getBuiltinModuleType() finds each by ("sys", "ai.nn"), and its module type.
+    std::vector<std::pair<ustring, Value>> loadedBuiltinModuleTypes();
     std::optional<Value> loadGlobal(const ustring& name) { return globals.load(name); }
     void storeGlobal(const ustring& name, const Value& value) { globals.storeGlobal(name, value); }
     void registerBuiltinModule(ptr<BuiltinModule> module);

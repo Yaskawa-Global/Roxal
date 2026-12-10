@@ -10500,18 +10500,24 @@ std::pair<ExecutionStatus,Value> VM::execute(TimePoint deadline, size_t baseFram
             case OpCode::DefineModuleConst: {
                 ObjString* name = readString();
                 moduleType()->constVars.insert(name->hash);
-                if (!moduleType()->importedVars.empty())
-                    moduleType()->importedVars.erase(name->hash);   // its own now
+                // A declaration replaces a binding an import made: the name is
+                // the module's own now.
+                const bool imported = !moduleType()->importedVars.empty()
+                                      && moduleType()->importedVars.erase(name->hash) > 0;
                 // Clone vector/matrix/tensor for by-value semantics
-                moduleVars().store(name->hash, name->s, cloneIfValueSemantics(pop()));
+                moduleVars().store(name->hash, name->s, cloneIfValueSemantics(pop()),
+                                   /*overwrite=*/imported);
                 break;
             }
             case OpCode::DefineModuleVar: {
                 ObjString* name = readString();
-                if (!moduleType()->importedVars.empty())
-                    moduleType()->importedVars.erase(name->hash);   // its own now
+                // A declaration replaces a binding an import made: the name is
+                // the module's own now.
+                const bool imported = !moduleType()->importedVars.empty()
+                                      && moduleType()->importedVars.erase(name->hash) > 0;
                 // Clone vector/matrix/tensor for by-value semantics
-                moduleVars().store(name->hash, name->s, cloneIfValueSemantics(pop()));
+                moduleVars().store(name->hash, name->s, cloneIfValueSemantics(pop()),
+                                   /*overwrite=*/imported);
                 break;
             }
             case OpCode::DefineModuleOverload: {
@@ -16110,6 +16116,22 @@ ptr<BuiltinModule> VM::getBuiltinModule(const ustring& name)
 
     // Check lazy registry and trigger loading if registered
     return lazyModuleRegistry.ensureLoaded(name, *this);
+}
+
+std::vector<std::pair<ustring, Value>> VM::loadedBuiltinModuleTypes()
+{
+    std::vector<std::pair<ustring, Value>> types;
+    for (const auto& module : builtinModules) {
+        Value moduleType = module ? module->moduleType() : Value::nilVal();
+        if (isModuleType(moduleType))
+            types.emplace_back(asModuleType(moduleType)->name, moduleType);
+    }
+    for (const auto& [name, module] : lazyModuleRegistry.loadedModules()) {
+        Value moduleType = module ? module->moduleType() : Value::nilVal();
+        if (isModuleType(moduleType))
+            types.emplace_back(toUnicodeString(name), moduleType);
+    }
+    return types;
 }
 
 Value VM::getBuiltinModuleType(const ustring& name)

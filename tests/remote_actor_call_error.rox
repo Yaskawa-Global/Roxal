@@ -1,0 +1,18 @@
+// A remote call that fails before reaching the actor (here, a signal argument,
+// which can't be sent) raises in the awaiting code, as a local actor's
+// exception does, and the actor stays usable.
+type Worker actor:
+  func sample(s) -> int:
+    return int(s)
+
+  func add(a: int, b: int) -> int:
+    return a + b
+
+var worker = Worker() at "__COMPUTE_TEST_ADDR__"
+try:
+  var r = worker.sample(signal(10, 7))
+  wait(for=r)
+  print("no exception")
+except e :RuntimeException:
+  print("caught: " + string(e))
+print(wait(for=worker.add(2, 3)))

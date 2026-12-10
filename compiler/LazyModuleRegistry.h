@@ -6,6 +6,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <vector>
 #include <unordered_map>
 
 namespace roxal {
@@ -41,6 +42,9 @@ public:
 
     // Get already-loaded module (returns nullptr if not loaded yet)
     ptr<BuiltinModule> getLoadedModule(const ustring& name) const;
+
+    // The modules loaded so far, with the names they're registered under
+    std::vector<std::pair<std::string, ptr<BuiltinModule>>> loadedModules() const;
 
     // Clear all loaded modules (for VM shutdown)
     // Note: Does NOT call onModuleUnloading() - caller should do that first

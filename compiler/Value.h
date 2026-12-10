@@ -156,11 +156,17 @@ struct SerializationContext : public GCRootBase {
     // direct dependencies as its index in the file's dependency table, and
     // any other module is an error (it would mean a foreign module's code
     // leaked into this module's graph).  Set by the cache writer and reader
-    // (RoxalCompiler); null for network serialization, which keeps writing
-    // modules by value.  Traced by traceRoot.  (Defined after Value, which
-    // is incomplete here.)
+    // (RoxalCompiler); null for network serialization, which writes builtin
+    // modules (and their types) by name and other modules by value.  Traced
+    // by traceRoot.  (Defined after Value, which is incomplete here.)
     std::unique_ptr<ModuleLinkTable> link;
     static constexpr uint32_t ModuleLinkSelf = 0xFFFFFFFFu;
+
+    // Without a link table: the type objects written so far that are builtin
+    // modules or builtin modules' types, by name (module, symbol), so that a
+    // type written many times is looked up once.  An empty module name marks
+    // any other type object.
+    std::unordered_map<const Obj*, std::pair<ustring, ustring>> builtinRefs;
 
 private:
     // MUST remain last: unregister before retained/id maps are destroyed.

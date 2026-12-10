@@ -1,0 +1,4 @@
+// Imported by the import_redeclare tests.
+var shared = "module var"
+var fixed = "module var, for a const"
+var untouched = "module untouched"

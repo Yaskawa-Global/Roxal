@@ -195,6 +195,17 @@ int main()
                "fresh program sees explicitly supplied imports");
     }
     expect(sink.take() == "42\n", "imported value is visible to compilation and execution");
+    {
+        // As after an `import M.*`, the program may declare an imported name
+        // itself, and its declaration replaces the imported value.
+        std::stringstream source("var injected = 7\nprint(injected)\n");
+        ProgramOptions options;
+        options.sourceName = "phase_a_import_redeclared";
+        options.imports = { importModule };
+        expect(vm.executeProgramSync(source, std::move(options)) == ExecutionStatus::OK,
+               "a program may declare a name its imports supply");
+    }
+    expect(sink.take() == "7\n", "the program's own declaration replaces the imported value");
 
     // A fresh program's completion hook runs only after its actor workers have
     // been joined.  Waiting for one result proves the actor started; it then
@@ -240,10 +251,10 @@ int main()
                hooks->completes.size() == completesBeforeFragments,
            "fragment evaluation does not fire full-program lifecycle hooks");
 
-    // Six launches above -- the prelude program, body2, the import program,
-    // the actor program and both fresh programs.  A launch that fails at
-    // runtime still started, so it fires its pair too.
-    expect(hooks->starts.size() == 6 && hooks->completes.size() == 6,
+    // Seven launches above -- the prelude program, body2, both import
+    // programs, the actor program and both fresh programs.  A launch that
+    // fails at runtime still started, so it fires its pair too.
+    expect(hooks->starts.size() == 7 && hooks->completes.size() == 7,
            "every full-program launch fires one start/complete hook pair");
     expect(hooks->starts == hooks->completes,
            "start and complete hooks retain executing-thread affinity");

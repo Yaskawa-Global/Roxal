@@ -1,0 +1,9 @@
+// A declaration after `import M.*` replaces the binding the import made for
+// that name; the import's other names stay.
+import import_redeclare_mod.*
+
+var shared = "own var"
+const fixed = "own const"
+print(shared)
+print(fixed)
+print(untouched)

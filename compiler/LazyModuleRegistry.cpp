@@ -81,6 +81,16 @@ ptr<BuiltinModule> LazyModuleRegistry::getLoadedModule(const ustring& name) cons
     return nullptr;
 }
 
+std::vector<std::pair<std::string, ptr<BuiltinModule>>> LazyModuleRegistry::loadedModules() const
+{
+    std::lock_guard<std::mutex> lock(registryMutex_);
+    std::vector<std::pair<std::string, ptr<BuiltinModule>>> modules;
+    for (const auto& [name, entry] : entries_)
+        if (entry.loaded && entry.instance)
+            modules.emplace_back(name, entry.instance);
+    return modules;
+}
+
 void LazyModuleRegistry::clear()
 {
     std::lock_guard<std::mutex> lock(registryMutex_);

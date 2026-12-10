@@ -3398,6 +3398,36 @@ std::ostream& roxal::operator<<(std::ostream& out, const Value& v)
     return out;
 }
 
+namespace {
+
+// After a ValueType::Type byte, writeValue() writes how the type follows: 0 a
+// builtin value type, 1 a type object written out, 2 a module in a .roc's link
+// table, and these two, by name.
+constexpr uint8_t BuiltinModuleRefTag = 3;   // a builtin module
+constexpr uint8_t BuiltinTypeRefTag = 4;     // a type a builtin module exports
+
+void writeName(std::ostream& out, const ustring& name)
+{
+    const std::string utf8 = toUTF8StdString(name);
+    const uint32_t len = static_cast<uint32_t>(utf8.size());
+    out.write(reinterpret_cast<const char*>(&len), 4);
+    out.write(utf8.data(), len);
+}
+
+ustring readName(std::istream& in)
+{
+    uint32_t len = 0;
+    in.read(reinterpret_cast<char*>(&len), 4);
+    std::string utf8(len, '\0');
+    if (len)
+        in.read(utf8.data(), len);
+    if (!in)
+        throw std::runtime_error("readValue: unable to read a builtin module reference");
+    return ustring::fromUTF8(utf8);
+}
+
+} // namespace
+
 void roxal::writeValue(std::ostream& out, const Value& v, roxal::ptr<SerializationContext> ctx)
 {
     bool useCtx = ctx != nullptr;
@@ -3543,6 +3573,27 @@ void roxal::writeValue(std::ostream& out, const Value& v, roxal::ptr<Serializati
                 out.write(reinterpret_cast<char*>(&refTag), 1);
                 out.write(reinterpret_cast<char*>(&index), 4);
                 break;
+            }
+            if (ctx->link == nullptr && v.isObj()) {
+                // A builtin module, or a builtin module's type, by name: its
+                // native functions can't be serialized, and the reader (the
+                // other end of a compute connection) has its own.
+                auto known = ctx->builtinRefs.find(v.asObj());
+                if (known == ctx->builtinRefs.end()) {
+                    const auto ref = builtinRefOf(v);
+                    known = ctx->builtinRefs.emplace(v.asObj(),
+                        ref ? std::make_pair(ref->module, ref->symbol)
+                            : std::make_pair(ustring(), ustring())).first;
+                }
+                const auto& [module, symbol] = known->second;
+                if (!module.isEmpty()) {
+                    uint8_t refTag = symbol.isEmpty() ? BuiltinModuleRefTag : BuiltinTypeRefTag;
+                    out.write(reinterpret_cast<char*>(&refTag), 1);
+                    writeName(out, module);
+                    if (refTag == BuiltinTypeRefTag)
+                        writeName(out, symbol);
+                    break;
+                }
             }
             uint8_t isObjType = v.isObj() ? 1 : 0;
             out.write(reinterpret_cast<char*>(&isObjType), 1);
@@ -3722,6 +3773,22 @@ Value roxal::readValue(std::istream& in, roxal::ptr<SerializationContext> ctx)
                 if (!isModuleType(resolved))
                     throw std::runtime_error("readValue: unresolved module reference");
                 return resolved;
+            }
+            if (isObjType == BuiltinModuleRefTag || isObjType == BuiltinTypeRefTag) {
+                // a builtin module or a builtin module's type, by name (see writeValue)
+                const ustring moduleName = readName(in);
+                Value module = VM::instance().getBuiltinModuleType(moduleName);
+                if (!isModuleType(module))
+                    throw std::runtime_error("readValue: builtin module '" + toUTF8StdString(moduleName)
+                                             + "' isn't available here");
+                if (isObjType == BuiltinModuleRefTag)
+                    return module;
+                const ustring symbol = readName(in);
+                auto type = asModuleType(module)->vars.load(symbol);
+                if (!type.has_value() || !(isObjectType(type.value()) || isEnumType(type.value())))
+                    throw std::runtime_error("readValue: builtin module '" + toUTF8StdString(moduleName)
+                                             + "' has no type '" + toUTF8StdString(symbol) + "'");
+                return type.value();
             }
 
             uint8_t flag;

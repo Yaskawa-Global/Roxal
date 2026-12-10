@@ -1,0 +1,26 @@
+// Builtin modules and their types travel by name, never by value: an actor
+// whose module imports sys, and sys's types as arguments, parameter types and
+// results of remote calls. (Shipped by value, their native methods, such as
+// TimeSpan's init, couldn't be relinked on the server.)
+import sys
+
+type Probe actor:
+  func describe(value) -> string:
+    return "{typeof(value)}"
+
+  func seconds(span: TimeSpan) -> real:
+    return span.total_seconds()
+
+  func minutes(n: int) -> TimeSpan:
+    return TimeSpan(minutes=n)
+
+  func platform() -> string:
+    return sys.platform
+
+var probe = Probe() at "__COMPUTE_TEST_ADDR__"
+print(wait(for=probe.describe(TimeSpan(seconds=5))))
+print(wait(for=probe.seconds(TimeSpan(minutes=2))))
+var span = wait(for=probe.minutes(3))
+print(typeof(span))
+print(span.total_seconds())
+print(wait(for=probe.platform()) == sys.platform)

@@ -387,6 +387,11 @@ std::vector<RemoteTypeDependency> collectRemoteTypeDependencies(const Value& act
         if (!visitedTypes.insert(objectType).second)
             return;
 
+        // A builtin module's type isn't shipped: it travels by name, and the
+        // server has its own (see writeValue).
+        if (builtinRefOf(strongType).has_value())
+            return;
+
         auto depOpt = findOwningExport(strongType);
         if (!depOpt.has_value()) {
             throw std::runtime_error("Remote actor dependency type '" +

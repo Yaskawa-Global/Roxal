@@ -7364,6 +7364,26 @@ ObjModuleType::ObjModuleType(const ustring& typeName)
     fullName = typeName;
 }
 
+std::optional<BuiltinRef> roxal::builtinRefOf(const Value& v)
+{
+    if (!v.isObj() || !(isModuleType(v) || isObjectType(v) || isEnumType(v)))
+        return std::nullopt;
+
+    for (const auto& [name, module] : VM::instance().loadedBuiltinModuleTypes()) {
+        if (isModuleType(v)) {
+            if (module.asObj() == v.asObj())
+                return BuiltinRef { name, ustring() };
+            continue;
+        }
+        for (const auto& entry : asModuleType(module)->vars.snapshot()) {
+            const Value exported = entry.second.strongRef();
+            if (exported.isObj() && exported.asObj() == v.asObj())
+                return BuiltinRef { name, entry.first };
+        }
+    }
+    return std::nullopt;
+}
+
 unique_ptr<ObjModuleType, UnreleasedObj> roxal::newModuleTypeObj(const ustring& typeName)
 {
     #ifdef DEBUG_BUILD

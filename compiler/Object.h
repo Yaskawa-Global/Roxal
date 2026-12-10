@@ -2459,6 +2459,16 @@ private:
 inline bool isModuleType(const Value& v) { return isObjType(v, ObjType::Type) && (asTypeSpec(v)->typeValue == ValueType::Module); }
 inline ObjModuleType* asModuleType(const Value& v) { return static_cast<ObjModuleType*>(v.asObj()); }
 
+// A builtin module, or a type one exports, named instead of written out: what
+// writeValue() records for it outside a .roc. Its native functions can't be
+// serialized, and every process has its own. symbol is empty for a module.
+struct BuiltinRef {
+    ustring module;
+    ustring symbol;
+};
+// v's name as a builtin module or a builtin module's type; none for anything else.
+std::optional<BuiltinRef> builtinRefOf(const Value& v);
+
 unique_ptr<ObjModuleType, UnreleasedObj> newModuleTypeObj(const ustring& typeName);
 
 
