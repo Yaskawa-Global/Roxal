@@ -56,8 +56,8 @@ print_help() {
 install-deps.sh - build/install Roxal's from-source dependencies into deps/
 
 Usage:
-  install-deps.sh [target ...] [--cpu-only]
-  install-deps.sh all [--cpu-only]
+  install-deps.sh [target ...] [--cpu-only] [--no-apt]
+  install-deps.sh all [--cpu-only] [--no-apt]
   install-deps.sh --help
 
 With no target, builds the core set: ${CORE_TARGETS[*]}
@@ -89,6 +89,7 @@ EOF
 
 Options:
   --cpu-only   Build ONNX Runtime CPU-only (default is GPU / CUDA 12)
+  --no-apt     Don't check for or install the system (apt) packages
   -h, --help   Show this help and exit
 
 deps/ dir: $DEPS_DIR
@@ -98,6 +99,9 @@ Notes:
     rebuilds/updates it in place; builds are NOT auto-skipped (except
     onnxruntime).  To force a clean rebuild, remove deps/<name> (and its
     $BUILD_TMP/<name> source checkout) first.
+  * To cross-compile, set CMAKE_TOOLCHAIN_FILE in the environment: CMake
+    applies it to every library built here.  Install the target's system
+    packages yourself (e.g. libicu-dev:arm64) and pass --no-apt.
 
 Examples:
   install-deps.sh                    # core deps (${CORE_TARGETS[*]})
@@ -108,13 +112,15 @@ Examples:
 EOF
 }
 
-# Parse --cpu-only flag
+# Parse the flags
 ONNX_CPU_ONLY=false
+SKIP_APT=false
 POSITIONAL=()
 for arg in "$@"; do
     case "$arg" in
         -h|--help) print_help; exit 0 ;;
         --cpu-only) ONNX_CPU_ONLY=true ;;
+        --no-apt) SKIP_APT=true ;;
         *) POSITIONAL+=("$arg") ;;
     esac
 done
@@ -162,11 +168,13 @@ should_build opencv && APT_PACKAGES+=(libpng-dev libjpeg-dev libavcodec-dev liba
 should_build librealsense && APT_PACKAGES+=(libudev-dev libusb-1.0-0-dev libssl-dev)
 
 MISSING=()
-for pkg in "${APT_PACKAGES[@]}"; do
-    if ! dpkg -s "$pkg" &>/dev/null; then
-        MISSING+=("$pkg")
-    fi
-done
+if ! $SKIP_APT; then
+    for pkg in "${APT_PACKAGES[@]}"; do
+        if ! dpkg -s "$pkg" &>/dev/null; then
+            MISSING+=("$pkg")
+        fi
+    done
+fi
 if [ ${#MISSING[@]} -gt 0 ]; then
     echo "=== Installing missing system packages: ${MISSING[*]} ==="
     sudo apt-get update
@@ -333,9 +341,12 @@ if should_build cyclonedds; then
     echo "=== Building CycloneDDS 11.0.0 ==="
     cd "$BUILD_TMP"
     [ -d cyclonedds ] || git clone --depth 1 --branch 11.0.0 https://github.com/eclipse-cyclonedds/cyclonedds.git
+    # BUILD_IDLC: Roxal links the IDL library, which CycloneDDS leaves out
+    # when cross-compiling.
     cmake -B cyclonedds/build -S cyclonedds \
         -DCMAKE_INSTALL_PREFIX="$DEPS_DIR/cyclonedds" \
-        -DCMAKE_BUILD_TYPE=Release
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_IDLC=ON
     cmake --build cyclonedds/build -j"$JOBS"
     cmake --install cyclonedds/build
 
