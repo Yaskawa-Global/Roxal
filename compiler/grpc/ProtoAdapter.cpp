@@ -5,9 +5,15 @@
 
 #include <google/protobuf/text_format.h>
 #include <google/protobuf/io/coded_stream.h>
+#include <google/protobuf/io/tokenizer.h>
+#include <google/protobuf/io/zero_copy_stream_impl.h>
+#include <google/protobuf/compiler/parser.h>
+#include <google/protobuf/descriptor.pb.h>
 
+#include <algorithm>
 #include <memory>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -40,6 +46,31 @@ public:
 
 using namespace roxal;
 
+namespace {
+
+class SilentErrorCollector : public ErrorCollector {
+public:
+    void AddError(int, ColumnNumber, const std::string&) override {}
+};
+
+// The package a proto file declares: "" when it declares none, or when it
+// can't be read or parsed (importing it reports why).
+std::string protoPackage(const std::string& diskFile)
+{
+    std::ifstream in(diskFile);
+    if (!in)
+        return {};
+    IstreamInputStream input(&in);
+    SilentErrorCollector errors;
+    Tokenizer tokenizer(&input, &errors);
+    Parser parser;
+    parser.RecordErrorsTo(&errors);
+    FileDescriptorProto file;
+    return parser.Parse(&tokenizer, &file) ? file.package() : std::string {};
+}
+
+} // namespace
+
 ProtoAdapter::ProtoAdapter(const std::string& proto_path)
 {
     if (!proto_path.empty())
@@ -71,8 +102,60 @@ void ProtoAdapter::addProtoSearchPath(const std::string& path)
     if (canonical.empty())
         return;
 
-    if (m_searchPaths.insert(canonical).second)
+    if (std::find(m_searchPaths.begin(), m_searchPaths.end(), canonical) == m_searchPaths.end()) {
+        m_searchPaths.push_back(canonical);
         m_sourceTree.MapPath("", canonical);
+    }
+}
+
+// The descriptor pool knows a file only by the name it was imported under, so
+// that must be the name other proto files import it by: its path relative to a
+// search path ("rcs/v1/timestamp.proto"), as with protoc's -I. Importing it by
+// another name as well would define its symbols twice.
+//
+// Search paths can nest (a Roxal module folder holding a proto tree), giving a
+// file several names. Then the name whose folders match the file's package
+// (rcs.v1 -> rcs/v1/) wins, as protobuf's style guide lays files out; failing
+// that, the name from the first search path. A file outside every search path
+// has its own folder added, and is imported by its bare name.
+std::string ProtoAdapter::importNameFor(const std::string& protoFile)
+{
+    const std::string diskFile = canonicalPath(protoFile);
+    const std::filesystem::path disk(diskFile);
+
+    std::vector<std::string> names;   // in search order
+    for (const auto& root : m_searchPaths) {
+        const auto relative = disk.lexically_relative(root);
+        if (!relative.empty() && *relative.begin() != "..")
+            names.push_back(relative.generic_string());
+    }
+    if (names.empty()) {
+        if (disk.has_parent_path())
+            addProtoSearchPath(disk.parent_path().string());
+        return disk.filename().string();
+    }
+
+    std::string name = names.front();
+    if (names.size() > 1) {
+        std::string packageFolder = protoPackage(diskFile);
+        std::replace(packageFolder.begin(), packageFolder.end(), '.', '/');
+        for (const auto& candidate : names) {
+            if (std::filesystem::path(candidate).parent_path().generic_string() == packageFolder) {
+                name = candidate;
+                break;
+            }
+        }
+    }
+
+    // An earlier search path may hold another file under the same name, which
+    // importing the name would load instead.
+    std::string found;
+    if (m_sourceTree.VirtualFileToDiskFile(name, &found) && canonicalPath(found) != diskFile) {
+        logError("Proto file " + diskFile + " is shadowed by " + found
+                 + ", found first on the proto search path as " + name);
+        return {};
+    }
+    return name;
 }
 
 
@@ -143,18 +226,14 @@ std::string ProtoAdapter::getMessageNameFromMethod(const std::string& methodName
 
 std::vector<Value> ProtoAdapter::allocateObjects(const std::string& protoFile)
 {
-    std::filesystem::path p(protoFile);
-    if (p.has_parent_path())
-        addProtoSearchPath(p.parent_path().string());
-
     std::lock_guard<std::recursive_mutex> lk(m_mutex);
 
-    std::string importName = protoFile;
-    if (!p.parent_path().empty())
-        importName = p.filename().string();
+    std::vector<Value> objects;
+    const std::string importName = importNameFor(protoFile);
+    if (importName.empty())
+        return objects;
 
     auto* file_desc = m_importer->Import(importName);
-    std::vector<Value> objects;
 
     if (!file_desc) {
         logError("Unable to import proto file: " + protoFile);
@@ -323,18 +402,14 @@ std::vector<Value> ProtoAdapter::allocateObjectsFromFileDesc(const google::proto
 
 std::vector<ProtoAdapter::ServiceInfo> ProtoAdapter::addServices(const std::string& protoFile)
 {
-    std::filesystem::path p(protoFile);
-    if (p.has_parent_path())
-        addProtoSearchPath(p.parent_path().string());
-
     std::lock_guard<std::recursive_mutex> lk(m_mutex);
 
-    std::string importName = protoFile;
-    if (!p.parent_path().empty())
-        importName = p.filename().string();
+    std::vector<ServiceInfo> services;
+    const std::string importName = importNameFor(protoFile);
+    if (importName.empty())
+        return services;
 
     auto* file_desc = m_importer->Import(importName);
-    std::vector<ServiceInfo> services;
 
     if (!file_desc) {
         logError("Unable to import proto file: " + protoFile);

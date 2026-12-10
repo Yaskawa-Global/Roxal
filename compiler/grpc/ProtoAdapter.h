@@ -10,7 +10,6 @@
 
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include <memory>
 #include <mutex>
@@ -83,11 +82,14 @@ namespace roxal {
         std::vector<const google::protobuf::ServiceDescriptor*> m_serviceList;
         TracedMember<std::unordered_map<std::string, Value>> m_declByFullName;
         TracedMember<std::unordered_map<std::string, Value>> m_declByShortName;
-        std::unordered_set<std::string> m_searchPaths;
+        std::vector<std::string> m_searchPaths;   // canonical, in the order m_sourceTree searches them
         std::string m_lastPackage;
         mutable std::recursive_mutex m_mutex;
 
         std::string canonicalPath(const std::string& path) const;
+        // The name to import a proto file under; empty, with the error logged,
+        // when the file can't be imported. Call with m_mutex held.
+        std::string importNameFor(const std::string& protoFile);
         void logError(const std::string& errormsg) const;
     };
 }

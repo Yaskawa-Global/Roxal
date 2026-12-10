@@ -1,0 +1,16 @@
+// Fixture for the grpc_import_shared tests: imports stamp.proto by its path
+// from the proto search path, as the ACU SDK's protos import their shared files.
+syntax = "proto3";
+
+package demo.v1;
+
+import "demo/v1/stamp.proto";
+
+message Reading {
+    double level = 1;
+    Stamp stamp = 2;
+}
+
+service ReadingService {
+    rpc GetReading(Stamp) returns (Reading);
+}

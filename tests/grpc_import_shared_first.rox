@@ -1,0 +1,10 @@
+// A proto file imported before a file that imports it (stamp.proto, imported
+// by reading.proto). Loading reading.proto must find the stamp.proto already
+// loaded, not a second file defining the same types.
+import demo.v1.stamp.*
+import demo.v1.reading.*
+
+var r = Reading(level=2.5, stamp=Stamp(micros=7))
+print(r.level)
+print(r.stamp.micros)
+print(ReadingService)

@@ -1,0 +1,9 @@
+// Fixture for the grpc_import_shared tests: a file that another proto file
+// (reading.proto) imports.
+syntax = "proto3";
+
+package demo.v1;
+
+message Stamp {
+    int64 micros = 1;
+}

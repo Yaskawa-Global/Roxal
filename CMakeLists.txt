@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.13)  # add_link_options / target_link_options
 
-project(roxal VERSION 0.8.52 LANGUAGES CXX C)
+project(roxal VERSION 0.8.53 LANGUAGES CXX C)
 
 # Roxal also builds inside another project, through add_subdirectory().  Paths
 # here therefore use roxal_SOURCE_DIR and roxal_BINARY_DIR (this project's

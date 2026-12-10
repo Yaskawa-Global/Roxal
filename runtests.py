@@ -352,6 +352,7 @@ tests = [
     'print_channel_invalid', 'sys_paths',
     'sys_platform', 'sys_defined',
     'grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args',
+    'grpc_import_shared', 'grpc_import_shared_first',
     'rt_execution',
     'operator_conv_string', 'operator_conv_string_rettype', 'return_type_conv', 'return_type_conv_upcast',
     'operator_conv_string_inherit',
@@ -391,7 +392,8 @@ tests = [
     'actor_member_modvar_collision'
 ]
 
-grpc_tests = ['grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args']
+grpc_tests = ['grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args',
+              'grpc_import_shared', 'grpc_import_shared_first']
 grpc_server_tests = ['grpc_int64_values', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args']
 fileio_tests = [
     'fileio_basic', 'fileio_binary', 'fileio_read_binary', 'fileio_write_binary',
@@ -1340,6 +1342,9 @@ try:
         if test.startswith('grpc_'):
             proto_path = os.path.join('..', 'compiler', 'grpc', 'protos')
             cmd = [cmd[0], '-p', proto_path, *cmd[1:]]
+        if test.startswith('grpc_import_'):
+            # a proto root whose files import each other by their path from it
+            cmd = [cmd[0], '-p', os.path.join('..', 'tests', 'grpc_import'), *cmd[1:]]
         if test.startswith('dds_idl_stock') or test.startswith('dds_ros'):
             # stock ROS idl tree: import resolution needs the msg dir on the
             # module path; #include resolution needs the share root.

@@ -1,0 +1,11 @@
+// A proto file imported after a file that imports it (stamp.proto, imported by
+// reading.proto). The descriptor pool must see it once, under the name proto
+// import lines use, so importing it by its bare name too would fail with
+// "already defined" errors on stderr.
+import demo.v1.reading.*
+import demo.v1.stamp.*
+
+var r = Reading(level=2.5, stamp=Stamp(micros=7))
+print(r.level)
+print(r.stamp.micros)
+print(ReadingService)
