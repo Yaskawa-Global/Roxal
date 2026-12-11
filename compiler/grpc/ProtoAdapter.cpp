@@ -279,7 +279,9 @@ std::vector<Value> ProtoAdapter::allocateObjectsFromFileDesc(const google::proto
     if (!file_desc)
         return objects;
 
-    auto registerEnum = [&](const EnumDescriptor* enumDesc) {
+    // topLevel: an enum of the file, which is a name of the module.  An enum
+    // declared inside a message is known only through that message's type.
+    auto registerEnum = [&](const EnumDescriptor* enumDesc, bool topLevel) {
         if (!enumDesc)
             return;
 
@@ -303,33 +305,49 @@ std::vector<Value> ProtoAdapter::allocateObjectsFromFileDesc(const google::proto
         }
 
         m_declByFullName->emplace(enumDesc->full_name(), declVal);
-        m_declByShortName->emplace(enumDesc->name(), declVal);
-        objects.push_back(declVal);
-    };
-
-    std::function<void(const Descriptor*)> registerNestedEnums = [&](const Descriptor* desc) {
-        if (!desc)
-            return;
-        for (int e = 0; e < desc->enum_type_count(); ++e)
-            registerEnum(desc->enum_type(e));
-        for (int nested = 0; nested < desc->nested_type_count(); ++nested)
-            registerNestedEnums(desc->nested_type(nested));
+        if (topLevel) {
+            m_declByShortName->emplace(enumDesc->name(), declVal);
+            objects.push_back(declVal);
+        }
     };
 
     for (int e = 0; e < file_desc->enum_type_count(); ++e)
-        registerEnum(file_desc->enum_type(e));
+        registerEnum(file_desc->enum_type(e), true);
 
-    for (int i = 0; i < file_desc->message_type_count(); i++) {
-        const Descriptor* msgDesc = file_desc->message_type(i);
-
+    // A message's type, with the enums and messages declared inside it as its
+    // nested types: Outer.Inner, Outer.Kind.KIND_A.  A nested type is known
+    // only through its parent, so two messages can each have a Status.
+    std::function<Value(const Descriptor*, bool)> registerMessage = [&](const Descriptor* msgDesc, bool topLevel) -> Value {
         // Skip if already registered
-        if (m_declByFullName->find(msgDesc->full_name()) != m_declByFullName->end())
-            continue;
+        if (auto it = m_declByFullName->find(msgDesc->full_name()); it != m_declByFullName->end())
+            return it->second;
 
-        registerNestedEnums(msgDesc);
+        // Before the fields, which look their enums up.
+        for (int e = 0; e < msgDesc->enum_type_count(); ++e)
+            registerEnum(msgDesc->enum_type(e), false);
 
         Value declVal = Value::objectTypeVal(toUnicodeString(msgDesc->name()), false);
         ObjObjectType* obj = asObjectType(declVal);
+        // Before the nested messages, one of which may have a field of this type.
+        m_declByFullName->emplace(msgDesc->full_name(), declVal);
+
+        auto nest = [&](const std::string& name, const Value& type) {
+            ObjObjectType::NestedType nestedType;
+            nestedType.name = toUnicodeString(name);
+            nestedType.type = type;
+            obj->nestedTypes[nestedType.name.hashCode()] = nestedType;
+        };
+        for (int e = 0; e < msgDesc->enum_type_count(); ++e) {
+            Value enumDecl = declForFullName(msgDesc->enum_type(e)->full_name());
+            if (!enumDecl.isNil())
+                nest(msgDesc->enum_type(e)->name(), enumDecl);
+        }
+        for (int n = 0; n < msgDesc->nested_type_count(); ++n) {
+            const Descriptor* nested = msgDesc->nested_type(n);
+            if (nested->options().map_entry())
+                continue;   // the entry type protoc makes up for a map field
+            nest(nested->name(), registerMessage(nested, false));
+        }
 
         for (int f = 0; f < msgDesc->field_count(); f++) {
             const auto* field = msgDesc->field(f);
@@ -397,10 +415,15 @@ std::vector<Value> ProtoAdapter::allocateObjectsFromFileDesc(const google::proto
             obj->propertyOrder.push_back(hash);
         }
 
-        m_declByFullName->emplace(msgDesc->full_name(), declVal);
-        m_declByShortName->emplace(msgDesc->name(), declVal);
-        objects.push_back(declVal);
-    }
+        if (topLevel) {
+            m_declByShortName->emplace(msgDesc->name(), declVal);
+            objects.push_back(declVal);
+        }
+        return declVal;
+    };
+
+    for (int i = 0; i < file_desc->message_type_count(); i++)
+        registerMessage(file_desc->message_type(i), true);
 
     return objects;
 }
@@ -721,6 +744,13 @@ void ProtoAdapter::buildRespField(const Message& msg, const FieldDescriptor* fie
 
         case FieldDescriptor::CPPTYPE_MESSAGE:
         {
+            // A message field that the sender didn't set is nil, as it is in
+            // a message built here.  So the member of a oneof that is set is
+            // the one that isn't nil.
+            if (!refl->HasField(msg, field)) {
+                roxField.assign(Value::nilVal());
+                break;
+            }
             Value declVal = declForFullName(field->message_type()->full_name());
             if (declVal.isNil()) {
                 VM::emitDiagnostic(

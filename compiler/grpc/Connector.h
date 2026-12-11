@@ -98,6 +98,9 @@ public:
                         bool serverStreaming,
                         std::optional<std::chrono::milliseconds> timeout = std::nullopt);
 
+    // Metadata sent with every call from here on (see ClientCall::SetDefaultMetadata).
+    void setMetadata(std::multimap<std::string, std::string> metadata);
+
     // Cancel every active stream AND join its reader thread.  Must run
     // before any state the reader decodes against is torn down (e.g.
     // ProtoAdapter::clearDecls at module unloading): cancel alone leaves the

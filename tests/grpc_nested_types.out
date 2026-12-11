@@ -1,0 +1,10 @@
+LEVEL_HIGH
+false
+frame LEVEL_LOW bolt 2
+LEVEL_HIGH frame LEVEL_LOW bolt b
+true
+built here: true
+in a response: true false false
+unset: true true
+oneof: true two
+empty but set: false true

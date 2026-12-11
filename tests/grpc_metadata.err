@@ -1,0 +1,1 @@
+(?=.*key 'bad key' isn't a valid gRPC metadata key)(?=.*key 'grpc-timeout' isn't a valid gRPC metadata key)(?=.*value of 'x-test' must be printable ASCII)(?=.*'metadata' must be a dict of strings.*'metadata' must be a dict of strings)

@@ -64,6 +64,13 @@ public:
     explicit ClientCall(std::shared_ptr<grpc::Channel> channel);
     ~ClientCall();
 
+    // Metadata sent with every call made from here on, unary or streaming, as
+    // well as a call's own: a session token, for example.  Set it before the
+    // first call; it is not synchronized against calls in progress.  The keys
+    // and values must be valid for gRPC (see ModuleGrpc's `metadata` option,
+    // which checks them): gRPC aborts the process on an illegal one.
+    void SetDefaultMetadata(std::multimap<std::string, std::string> metadata);
+
     // Existing unary call
     grpc::Status Call(const std::string& methodName,
                       const std::string& request,
@@ -100,6 +107,7 @@ public:
 private:
     std::shared_ptr<grpc::Channel> m_channel;
     std::unique_ptr<grpc::GenericStub> m_stub;
+    OutgoingMetaData m_defaultMetadata;
 
     // Background reader loop for receiving server messages
     void ServerReadLoop(std::shared_ptr<StreamHandle> handle);

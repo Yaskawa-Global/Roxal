@@ -29,6 +29,11 @@ ClientCall::ClientCall(std::shared_ptr<grpc::Channel> channel)
     m_stub = std::make_unique<grpc::GenericStub>(channel);
 }
 
+void ClientCall::SetDefaultMetadata(std::multimap<std::string, std::string> metadata)
+{
+    m_defaultMetadata = std::move(metadata);
+}
+
 ClientCall::~ClientCall()
 {
 }
@@ -42,6 +47,8 @@ grpc::Status ClientCall::Call(const std::string& methodName,
                               std::optional<std::chrono::milliseconds> timeout)
 {
     grpc::ClientContext ctx;
+    for (const auto& entry : m_defaultMetadata)
+        ctx.AddMetadata(entry.first, entry.second);
     if (metadata) {
         for (const auto& entry : *metadata)
             ctx.AddMetadata(entry.first, entry.second);
@@ -90,6 +97,8 @@ std::shared_ptr<StreamHandle> ClientCall::StartStream(
 {
     auto handle = std::make_shared<StreamHandle>();
     handle->ctx = std::make_unique<grpc::ClientContext>();
+    for (const auto& entry : m_defaultMetadata)
+        handle->ctx->AddMetadata(entry.first, entry.second);
     handle->cq = std::make_unique<grpc::CompletionQueue>();
     handle->onServerMessage = std::move(onMessage);
     handle->onStreamEnd = std::move(onEnd);
@@ -132,6 +141,8 @@ std::shared_ptr<StreamHandle> ClientCall::StartServerStream(
     // to avoid race conditions on the completion queue
     auto handle = std::make_shared<StreamHandle>();
     handle->ctx = std::make_unique<grpc::ClientContext>();
+    for (const auto& entry : m_defaultMetadata)
+        handle->ctx->AddMetadata(entry.first, entry.second);
     handle->cq = std::make_unique<grpc::CompletionQueue>();
     handle->onServerMessage = std::move(onMessage);
     handle->onStreamEnd = std::move(onEnd);

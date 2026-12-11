@@ -2060,6 +2060,10 @@ print(reply.payload.text)
 
 Nested messages become nested Roxal object types, so you can treat them like any other object—read or assign fields, pass them to functions, or store them in collections.
 
+A message or enum declared inside a proto message is a nested type of that message's type: `Outer.Inner(...)`, `Outer.Kind.KIND_A`. It is known only through its parent, so two messages can each declare a `Status`.
+
+A message-valued field that isn't set is `nil`, both in a message you build and in a response. A set message with nothing in it is an object, not `nil`. So of the members of a `oneof`, the one that is set is the one that isn't `nil` (for message-valued members; a scalar member has its default value when unset).
+
 Proto enums are emitted as real Roxal enum types, so you can refer to labels such as `Color.COLOR_RED` directly, compare them, or pass them wherever an enum is expected.
 
 ### Services as actors
@@ -2067,6 +2071,7 @@ Proto enums are emitted as real Roxal enum types, so you can refer to labels suc
 Each proto `service` is emitted as a Roxal actor type. Actor instances expose:
 
 * `init(addr="127.0.0.1:50051", opts=dict)` to configure the target endpoint and optional channel arguments (`timeout_ms`, keep-alive settings, max message sizes, etc.).
+  * The `metadata` option is a dict of strings sent with every call of the service, unary or streaming, as gRPC metadata: `SomeService(addr, {'metadata': {'authorization': "Bearer {token}"}})`. Keys are case-insensitive. A key or value that gRPC wouldn't accept is refused when the service is created.
 * One method per RPC. Invoking `svc.SomeRpc(req)` queues the call on the actor thread and returns a future that resolves to the RPC response. If the gRPC status is not `OK`, the future raises a Roxal `RuntimeException` -- an `UnavailableError` when the server is unreachable or overloaded (`UNAVAILABLE`) or the call ran past its deadline (`DEADLINE_EXCEEDED`), a `ProgramException` for application-level status codes -- whose `detail` dict captures the gRPC status code/name/message.
 
 RPC methods accept flattened parameters that mirror the request message fields, plus an optional `request` parameter. All of the field parameters default to `nil`, so you can call an RPC with only the fields you care about:

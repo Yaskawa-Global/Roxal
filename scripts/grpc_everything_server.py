@@ -140,6 +140,13 @@ def serve(proto_path: str, address: str):
                     with stream_lock:
                         response.status = f"active_streams:{active_streams[0]}"
                     return response
+                if prefix.startswith("__metadata:"):
+                    # For tests of call metadata: the values the call carries
+                    # for a key.
+                    key = prefix[len("__metadata:"):]
+                    values = [v for k, v in context.invocation_metadata() if k == key]
+                    response.status = f"metadata:{key}={','.join(values) if values else '<none>'}"
+                    return response
                 if prefix:
                     response.status = f"status:{prefix}"
                 else:
@@ -163,13 +170,16 @@ def serve(proto_path: str, address: str):
                         active_streams[0] -= 1
                 context.add_callback(on_done)
 
+                # For tests of call metadata: a stream that carries
+                # x-roxal-test says so in each item.
+                tag = "".join(f":{v}" for k, v in context.invocation_metadata() if k == "x-roxal-test")
                 for i in range(count):
                     if not context.is_active():
                         return
                     response = pb2.StreamResponse(
                         index=i,
                         value=i * 10,
-                        status=f"item_{i}"
+                        status=f"item_{i}{tag}"
                     )
                     yield response
                     time.sleep(0.1)  # Small delay to allow client to set up handler

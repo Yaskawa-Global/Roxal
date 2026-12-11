@@ -7,6 +7,7 @@
 #include "core/AST.h"
 #include "dataflow/Signal.h"
 
+#include <algorithm>
 #include <cctype>
 #include <grpcpp/create_channel.h>
 #include <grpcpp/security/credentials.h>
@@ -210,6 +211,37 @@ void ModuleGrpc::registerServices(Value moduleVal, const std::vector<ProtoAdapte
             grpc::ChannelArguments chanArgs;
             std::optional<int64_t> timeoutMs;
             bool hasChanArgs = false;
+            std::multimap<std::string, std::string> metadata;
+            // 'metadata': a dict of strings, sent with every call.  gRPC
+            // aborts the process on an illegal key or value, so they are
+            // checked here.  Keys are case-insensitive, as HTTP headers are.
+            auto applyMetadata = [&](const Value& val) {
+                if (!isDict(val))
+                    throw std::invalid_argument("init opts 'metadata' must be a dict of strings");
+                for (const auto& kv : asDict(val)->items()) {
+                    if (!isString(kv.first) || !isString(kv.second))
+                        throw std::invalid_argument("init opts 'metadata' must be a dict of strings");
+                    std::string key = toUTF8StdString(asStringObj(kv.first)->s);
+                    const std::string value = toUTF8StdString(asStringObj(kv.second)->s);
+                    for (char& c : key)
+                        if (c >= 'A' && c <= 'Z')
+                            c = static_cast<char>(c - 'A' + 'a');
+                    const bool keyOk = !key.empty() && key.rfind("grpc-", 0) != 0
+                        && std::all_of(key.begin(), key.end(), [](char c) {
+                               return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.';
+                           });
+                    if (!keyOk)
+                        throw std::invalid_argument("init opts 'metadata' key '" + key
+                            + "' isn't a valid gRPC metadata key: use letters, digits, '-', '_' and '.', and not the prefix 'grpc-'");
+                    const bool binary = key.size() >= 4 && key.compare(key.size() - 4, 4, "-bin") == 0;
+                    const bool valueOk = binary || std::all_of(value.begin(), value.end(),
+                                                               [](char c) { return c >= 0x20 && c <= 0x7e; });
+                    if (!valueOk)
+                        throw std::invalid_argument("init opts 'metadata' value of '" + key
+                            + "' must be printable ASCII (a key ending in '-bin' takes any bytes)");
+                    metadata.emplace(std::move(key), value);
+                }
+            };
             auto applyOpts = [&](ObjDict* dict) {
                 for (const auto& kv : dict->items()) {
                     if (!isString(kv.first))
@@ -220,6 +252,8 @@ void ModuleGrpc::registerServices(Value moduleVal, const std::vector<ProtoAdapte
                         addrVal = val;
                     } else if (key == "timeout_ms" && val.isNumber()) {
                         timeoutMs = val.asInt();
+                    } else if (key == "metadata") {
+                        applyMetadata(val);
                     } else if (key == "keepalive_time_ms" && val.isNumber()) {
                         chanArgs.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, val.asInt());
                         hasChanArgs = true;
@@ -248,6 +282,8 @@ void ModuleGrpc::registerServices(Value moduleVal, const std::vector<ProtoAdapte
                     ? grpc::CreateCustomChannel(addr, grpc::InsecureChannelCredentials(), chanArgs)
                     : grpc::CreateChannel(addr, grpc::InsecureChannelCredentials()));
             ACUCommunicator* comm = new ACUCommunicator(*ch, this->adapter.get());
+            if (!metadata.empty())
+                comm->setMetadata(std::move(metadata));
             Value fpCh = Value::foreignPtrVal(ch);
             Value fpComm = Value::foreignPtrVal(comm);
             asForeignPtr(fpCh)->registerCleanup([](void* p){ delete static_cast<std::shared_ptr<grpc::Channel>*>(p); });

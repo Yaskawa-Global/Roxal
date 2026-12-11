@@ -1,0 +1,33 @@
+import roxal_examples.*
+
+// The 'metadata' option of a service: sent with every call, unary and streaming.
+var plain = EverythingService("__GRPC_TEST_ADDR__", { 'timeout_ms': 2000 })
+print(plain.Status(message="__metadata:authorization"))
+
+// Keys are case-insensitive, as HTTP headers are.
+var svc = EverythingService("__GRPC_TEST_ADDR__", {
+  'timeout_ms': 2000,
+  'metadata': { 'Authorization': 'Bearer abc123', 'x-roxal-test': 'tagged' }
+})
+print(svc.Status(message="__metadata:authorization"))
+print(svc.Status(message="__metadata:x-roxal-test"))
+print(svc.Status(message="__metadata:x-other"))
+
+var items = svc.ServerStream(count=3)
+wait(for=items)
+var statuses = []
+when items changes as evt:
+  statuses.append(evt.value.status)
+wait(ms=1000)
+// The first item can arrive before the handler is set up.
+print(statuses[len(statuses) - 1])
+
+// What gRPC would reject is refused when the service is created. A service's
+// init runs on its actor's thread, so the refusals are reported, not raised
+// (see the .err file).
+EverythingService("__GRPC_TEST_ADDR__", { 'metadata': { 'bad key': 'x' } })
+EverythingService("__GRPC_TEST_ADDR__", { 'metadata': { 'grpc-timeout': '1S' } })
+EverythingService("__GRPC_TEST_ADDR__", { 'metadata': { 'x-test': "line\nbreak" } })
+EverythingService("__GRPC_TEST_ADDR__", { 'metadata': { 'x-count': 5 } })
+EverythingService("__GRPC_TEST_ADDR__", { 'metadata': 'x-test' })
+wait(ms=200)

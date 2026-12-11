@@ -351,7 +351,7 @@ tests = [
     'builtin_object_methods', 'math_counter_signal', 'print_flush', 'print_channels',
     'print_channel_invalid', 'sys_paths',
     'sys_platform', 'sys_defined',
-    'grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args',
+    'grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args', 'grpc_metadata', 'grpc_nested_types',
     'grpc_import_shared', 'grpc_import_shared_first', 'grpc_import_well_known',
     'rt_execution',
     'operator_conv_string', 'operator_conv_string_rettype', 'return_type_conv', 'return_type_conv_upcast',
@@ -392,9 +392,9 @@ tests = [
     'actor_member_modvar_collision'
 ]
 
-grpc_tests = ['grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args',
+grpc_tests = ['grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args', 'grpc_metadata', 'grpc_nested_types',
               'grpc_import_shared', 'grpc_import_shared_first', 'grpc_import_well_known']
-grpc_server_tests = ['grpc_int64_values', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args']
+grpc_server_tests = ['grpc_int64_values', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args', 'grpc_metadata', 'grpc_nested_types']
 fileio_tests = [
     'fileio_basic', 'fileio_binary', 'fileio_read_binary', 'fileio_write_binary',
     'fileio_actor_write', 'fileio_delete', 'fileio_extra', 'fileio_packed',

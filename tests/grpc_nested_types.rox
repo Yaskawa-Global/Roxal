@@ -1,0 +1,33 @@
+import roxal_examples.*
+
+// The enums and messages declared inside a proto message are its nested types.
+print(Everything.Level.LEVEL_HIGH)
+print(Everything.Level.LEVEL_HIGH == Everything.Level.LEVEL_LOW)
+var part = Everything.Detail.Part(name="bolt")
+var detail = Everything.Detail(label="frame", level=Everything.Level.LEVEL_LOW, part=part,
+                               parts=[Everything.Detail.Part(name="a"), Everything.Detail.Part(name="b")])
+print("{detail.label} {detail.level} {detail.part.name} {len(detail.parts)}")
+
+// They travel in a request and its response.
+var svc = EverythingService("__GRPC_TEST_ADDR__", { 'timeout_ms': 2000 })
+var back = wait(for=svc.Echo(payload=Everything(text="x", level=Everything.Level.LEVEL_HIGH, detail=detail)))
+var d = back.payload.detail
+print("{back.payload.level} {d.label} {d.level} {d.part.name} {d.parts[1].name}")
+print(d.level == Everything.Level.LEVEL_LOW)
+
+// A message field that wasn't set is nil in a response, as it is in a message
+// built here.
+print("built here: {Everything().nest == nil}")
+print("in a response: {back.payload.nest == nil} {back.payload.detail == nil} {d.part == nil}")
+var bare = wait(for=svc.Echo(payload=Everything(text="y")))
+print("unset: {bare.payload.detail == nil} {bare.payload.nest == nil}")
+
+// So the member of a oneof that is set is the one that isn't nil.
+var chosen = wait(for=svc.Echo(payload=Everything(second=Everything.Detail(label="two"))))
+print("oneof: {chosen.payload.first == nil} {chosen.payload.second.label}")
+// A set message with nothing in it is still set.
+var empty = wait(for=svc.Echo(payload=Everything(first=Nested())))
+print("empty but set: {empty.payload.first == nil} {empty.payload.second == nil}")
+
+// A nested type is known only through its parent.
+print(Level.LEVEL_HIGH)

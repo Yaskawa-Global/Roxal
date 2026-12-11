@@ -48,6 +48,31 @@ message Everything {
   // Maps
   map<string, int32> attrs = 30;
   map<string, Nested> named = 31;
+
+  // Types declared inside the message: Everything.Level, Everything.Detail,
+  // Everything.Detail.Part.
+  enum Level {
+    LEVEL_UNSPECIFIED = 0;
+    LEVEL_LOW = 1;
+    LEVEL_HIGH = 2;
+  }
+  message Detail {
+    message Part {
+      string name = 1;
+    }
+    string label = 1;
+    Level level = 2;
+    Part part = 3;
+    repeated Part parts = 4;
+  }
+  Level level = 40;
+  Detail detail = 41;
+
+  // Exactly one of these is set, or none.
+  oneof choice {
+    Nested first = 50;
+    Detail second = 51;
+  }
 }
 
 message EchoRequest {

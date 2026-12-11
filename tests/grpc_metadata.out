@@ -1,0 +1,5 @@
+metadata:authorization=<none>
+metadata:authorization=Bearer abc123
+metadata:x-roxal-test=tagged
+metadata:x-other=<none>
+item_2:tagged

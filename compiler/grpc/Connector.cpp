@@ -34,6 +34,11 @@ ACUCommunicator::~ACUCommunicator()
     stopAllStreams();
 }
 
+void ACUCommunicator::setMetadata(std::multimap<std::string, std::string> metadata)
+{
+    m_caller->SetDefaultMetadata(std::move(metadata));
+}
+
 void ACUCommunicator::stopAllStreams()
 {
     // Take ownership outside the lock: the reader threads' stream-end
