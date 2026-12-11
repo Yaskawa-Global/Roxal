@@ -53,6 +53,11 @@ struct ProgramOptions {
     // Modules whose variables are pre-populated into the program's own
     // module, so unqualified names resolve against them during compilation.
     std::vector<Value> imports;
+    // Modules the program imports before its own imports, as if it began with
+    // `import <name>` for each ("rcs.v1", "math.*"). Unlike `imports`, they are
+    // imported and run by the program itself, as its own imports are. Either
+    // kind bypasses the program's bytecode cache.
+    std::vector<std::string> importNames;
     std::vector<PreludeCall> preludes;
     CompletionPolicy completion { CompletionPolicy::ExecutionDomainQuiescent };
     // Debugger launch: arm a step-in on the run's thread right before its

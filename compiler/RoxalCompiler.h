@@ -51,6 +51,11 @@ public:
     static bool debugInfoDefault() { return s_debugInfoDefault; }
     void setCacheWriteEnabled(bool enabled);
     void setModuleResolverVM(VM* vm);
+    // Imports the next compile() puts before its program's own, as if the
+    // program began with `import <name>` for each ("rcs.v1", "math.*")
+    // (ProgramOptions::importNames). That compile uses them up, so the modules
+    // it imports don't get them.
+    void setImportNames(std::vector<std::string> names) { importNames_ = std::move(names); }
     // Per compile: debug info off (a debugger evaluation's throwaway code
     // registers nothing in the debug index).
     void setDebugInfoEnabled(bool on) { debugInfoEnabled_ = on; }
@@ -798,6 +803,7 @@ protected:
     static ustring varTypeSpecDisplayName(const std::optional<VarTypeSpec>& t);
     inline static bool s_debugInfoDefault { true };
     bool debugInfoEnabled_ { s_debugInfoDefault };
+    std::vector<std::string> importNames_;   // see setImportNames()
     int16_t resolveUpvalue(Scope scopeState, const ustring& name);
     // ---- forward-declared type linkage ----
     // Top-level type names are forward-referenceable through the placeholders

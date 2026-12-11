@@ -207,6 +207,28 @@ int main()
     }
     expect(sink.take() == "7\n", "the program's own declaration replaces the imported value");
 
+    // Imports given by name are the program's own: it compiles as if it began
+    // with them, and imports and runs them itself.
+    {
+        std::stringstream source("print(sys)\n");
+        ProgramOptions options;
+        options.sourceName = "phase_a_import_names";
+        options.importNames = { "sys" };
+        expect(vm.executeProgramSync(source, std::move(options)) == ExecutionStatus::OK,
+               "a program runs with imports given by name");
+    }
+    expect(sink.take() == "<type module sys>\n", "an import given by name binds its module");
+    {
+        // A name must parse as one import and nothing else.
+        std::stringstream source("print('body')\n");
+        ProgramOptions options;
+        options.sourceName = "phase_a_import_names_invalid";
+        options.importNames = { "sys\nprint('injected')" };
+        expect(vm.executeProgramSync(source, std::move(options)) == ExecutionStatus::CompileError,
+               "an import name that isn't one import fails compilation");
+    }
+    expect(sink.take().empty(), "a program with an invalid import name runs nothing");
+
     // A fresh program's completion hook runs only after its actor workers have
     // been joined.  Waiting for one result proves the actor started; it then
     // remains alive and idle until full-program teardown joins it.
@@ -251,10 +273,11 @@ int main()
                hooks->completes.size() == completesBeforeFragments,
            "fragment evaluation does not fire full-program lifecycle hooks");
 
-    // Seven launches above -- the prelude program, body2, both import
-    // programs, the actor program and both fresh programs.  A launch that
-    // fails at runtime still started, so it fires its pair too.
-    expect(hooks->starts.size() == 7 && hooks->completes.size() == 7,
+    // Eight launches above -- the prelude program, body2, the three import
+    // programs that compile, the actor program and both fresh programs.  A
+    // launch that fails at runtime still started, so it fires its pair too;
+    // one that fails to compile never starts.
+    expect(hooks->starts.size() == 8 && hooks->completes.size() == 8,
            "every full-program launch fires one start/complete hook pair");
     expect(hooks->starts == hooks->completes,
            "start and complete hooks retain executing-thread affinity");

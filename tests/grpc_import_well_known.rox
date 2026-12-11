@@ -1,0 +1,8 @@
+// A proto file that imports protobuf's well-known types (google/protobuf/*.proto)
+// imports even when no proto search path holds their files: they come from the
+// protobuf library.
+import demo.v1.clock.*
+
+var t = Tick(at=Timestamp(seconds=5))
+print(t.at.seconds)
+print(ClockService)

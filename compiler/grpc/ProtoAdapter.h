@@ -5,11 +5,13 @@
 #include <google/protobuf/descriptor.h>
 #include <google/protobuf/descriptor.pb.h>
 #include <google/protobuf/compiler/importer.h>
+#include <google/protobuf/descriptor_database.h>
 #include <google/protobuf/dynamic_message.h>
 #include <google/protobuf/message.h>
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <memory>
 #include <mutex>
@@ -46,6 +48,9 @@ namespace roxal {
                 std::vector<Method> methods;
             };
 
+            // The services of protoFile, once: a file imported again (by a host
+            // and then by a program, say) has none, so its service types stay
+            // the ones already in its module.
             std::vector<ServiceInfo> addServices(const std::string& protoFile);
         std::vector<Value> allocateObjects(const std::string& protoFile);
         std::vector<Value> allocateObjectsFromFileDesc(const google::protobuf::FileDescriptor* file_desc);
@@ -77,9 +82,15 @@ namespace roxal {
 
         google::protobuf::compiler::DiskSourceTree m_sourceTree;
         std::unique_ptr<ErrorPrinter> m_errorPrinter;
-        std::unique_ptr<google::protobuf::compiler::Importer> m_importer;
+        // Proto files are read through m_sourceTree, as with protobuf's Importer.
+        // A file it doesn't have falls back to m_wellKnownTypes: protobuf's own
+        // google/protobuf/*.proto, which few proto folders ship.
+        std::unique_ptr<google::protobuf::SimpleDescriptorDatabase> m_wellKnownTypes;
+        std::unique_ptr<google::protobuf::compiler::SourceTreeDescriptorDatabase> m_database;
+        std::unique_ptr<google::protobuf::DescriptorPool> m_pool;
         std::unique_ptr<google::protobuf::DynamicMessageFactory> m_dynfactory;
         std::vector<const google::protobuf::ServiceDescriptor*> m_serviceList;
+        std::unordered_set<std::string> m_filesWithServices;   // the files addServices() has done
         TracedMember<std::unordered_map<std::string, Value>> m_declByFullName;
         TracedMember<std::unordered_map<std::string, Value>> m_declByShortName;
         std::vector<std::string> m_searchPaths;   // canonical, in the order m_sourceTree searches them

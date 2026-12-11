@@ -171,9 +171,16 @@ must never run in a control cycle.
 roxal::ProgramOptions options;
 options.sourceName = "program.rox";
 options.imports  = { myStdlibModule };            // visible without editing source
+options.importNames = { "rcs.v1" };               // as if it began `import rcs.v1`
 options.preludes = { { receiver, u"bind" } };     // runs before the body
 auto prepared = vm.prepareProgram(source, std::move(options));
 ```
+
+`imports` copies the variables of modules the host already has into the
+program's module. `importNames` names modules the program imports itself, before
+its own imports, as `import` statements would: found on the module path,
+compiled, and run by the program. A program with either kind isn't cached as
+bytecode.
 
 **Submit.** Ownership transfers *only* on acceptance: on any rejection you
 still own your `PreparedProgram` and can retry or drop it. Nothing the VM holds

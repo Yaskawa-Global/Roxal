@@ -1,0 +1,16 @@
+// Fixture for the grpc_import_well_known test: uses protobuf's well-known types,
+// as the ACU SDK's MVS protos do, without their files on the proto search path.
+syntax = "proto3";
+
+package demo.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+message Tick {
+    google.protobuf.Timestamp at = 1;
+}
+
+service ClockService {
+    rpc Now(google.protobuf.Empty) returns (Tick);
+}

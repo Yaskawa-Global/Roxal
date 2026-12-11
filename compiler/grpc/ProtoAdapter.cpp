@@ -2,6 +2,7 @@
 
 #include "ProtoAdapter.h"
 #include "VM.h"
+#include "WellKnownTypes.h"
 
 #include <google/protobuf/text_format.h>
 #include <google/protobuf/io/coded_stream.h>
@@ -77,7 +78,12 @@ ProtoAdapter::ProtoAdapter(const std::string& proto_path)
         addProtoSearchPath(proto_path);
 
     m_errorPrinter = std::unique_ptr<ErrorPrinter>(new ErrorPrinter());
-    m_importer = std::unique_ptr<Importer>(new Importer(&m_sourceTree, m_errorPrinter.get()));
+    // As protobuf's Importer sets them up, with the well-known types as a fallback.
+    m_wellKnownTypes = wellKnownProtoTypes();
+    m_database = std::make_unique<SourceTreeDescriptorDatabase>(&m_sourceTree, m_wellKnownTypes.get());
+    m_pool = std::make_unique<DescriptorPool>(m_database.get(), m_database->GetValidationErrorCollector());
+    m_pool->EnforceWeakDependencies(true);
+    m_database->RecordErrorsTo(m_errorPrinter.get());
     m_dynfactory = std::unique_ptr<DynamicMessageFactory>(new DynamicMessageFactory());
 }
 
@@ -211,7 +217,7 @@ std::string ProtoAdapter::getMessageNameFromMethod(const std::string& methodName
 {
     std::lock_guard<std::recursive_mutex> lk(m_mutex);
     std::string fullName = getFullMethodName(methodName);
-    const DescriptorPool* pool = m_importer->pool();
+    const DescriptorPool* pool = m_pool.get();
 
     const auto* method = pool->FindMethodByName(fullName);
 
@@ -233,7 +239,7 @@ std::vector<Value> ProtoAdapter::allocateObjects(const std::string& protoFile)
     if (importName.empty())
         return objects;
 
-    auto* file_desc = m_importer->Import(importName);
+    auto* file_desc = m_pool->FindFileByName(importName);
 
     if (!file_desc) {
         logError("Unable to import proto file: " + protoFile);
@@ -409,7 +415,7 @@ std::vector<ProtoAdapter::ServiceInfo> ProtoAdapter::addServices(const std::stri
     if (importName.empty())
         return services;
 
-    auto* file_desc = m_importer->Import(importName);
+    auto* file_desc = m_pool->FindFileByName(importName);
 
     if (!file_desc) {
         logError("Unable to import proto file: " + protoFile);
@@ -417,6 +423,9 @@ std::vector<ProtoAdapter::ServiceInfo> ProtoAdapter::addServices(const std::stri
     }
 
     m_lastPackage = file_desc->package();
+
+    if (!m_filesWithServices.insert(file_desc->name()).second)
+        return services;
 
     for (int i = 0; i < file_desc->service_count(); i++) {
         auto* service = file_desc->service(i);
@@ -445,7 +454,7 @@ std::string ProtoAdapter::generateProtocRequest(const std::string& methodName, c
 {
     std::string message = getMessageNameFromMethod(methodName, true);
     std::lock_guard<std::recursive_mutex> lk(m_mutex);
-    auto* desc = m_importer->pool()->FindMessageTypeByName(message);
+    auto* desc = m_pool->FindMessageTypeByName(message);
     if (!desc)
         throw std::runtime_error("generateProtocRequest() - unknown request type for " + methodName);
 
@@ -611,7 +620,7 @@ Value ProtoAdapter::generateRoxalResponse(const std::string& methodName, const s
 {
     std::string message = getMessageNameFromMethod(methodName, false);
     std::lock_guard<std::recursive_mutex> lk(m_mutex);
-    auto* desc = m_importer->pool()->FindMessageTypeByName(message);
+    auto* desc = m_pool->FindMessageTypeByName(message);
     if (!desc) {
         logError("Could not find response descriptor for " + methodName);
         return Value::nilVal();
@@ -922,6 +931,7 @@ void ProtoAdapter::clearDecls()
     std::lock_guard<std::recursive_mutex> lk(m_mutex);
     m_declByFullName->clear();
     m_declByShortName->clear();
+    m_filesWithServices.clear();
 }
 
 #endif // ROXAL_ENABLE_GRPC

@@ -352,7 +352,7 @@ tests = [
     'print_channel_invalid', 'sys_paths',
     'sys_platform', 'sys_defined',
     'grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args',
-    'grpc_import_shared', 'grpc_import_shared_first',
+    'grpc_import_shared', 'grpc_import_shared_first', 'grpc_import_well_known',
     'rt_execution',
     'operator_conv_string', 'operator_conv_string_rettype', 'return_type_conv', 'return_type_conv_upcast',
     'operator_conv_string_inherit',
@@ -393,7 +393,7 @@ tests = [
 ]
 
 grpc_tests = ['grpc_message_types', 'grpc_service_actor', 'grpc_int64_values', 'grpc_runtime_error', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args',
-              'grpc_import_shared', 'grpc_import_shared_first']
+              'grpc_import_shared', 'grpc_import_shared_first', 'grpc_import_well_known']
 grpc_server_tests = ['grpc_int64_values', 'grpc_streaming', 'grpc_stream_lift', 'grpc_stream_on_input', 'grpc_args']
 fileio_tests = [
     'fileio_basic', 'fileio_binary', 'fileio_read_binary', 'fileio_write_binary',

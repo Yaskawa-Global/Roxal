@@ -2331,9 +2331,12 @@ PrepareProgramResult VM::prepareProgram(std::istream& source,
         compiler.setCacheWriteEnabled(cacheWritesEnabled());
         compiler.setModulePaths(modulePaths);
         compiler.setModuleResolverVM(this);
+        compiler.setImportNames(opts.importNames);
 
+        // A cached program would carry the imports of the run that compiled
+        // it, so a program with importNames neither reads nor writes the cache.
         std::filesystem::path cacheSourcePath;
-        if (!opts.sourceName.empty() && existingModule.isNil()) {
+        if (!opts.sourceName.empty() && existingModule.isNil() && opts.importNames.empty()) {
             try {
                 std::filesystem::path namePath(opts.sourceName);
                 if (namePath.has_extension() && namePath.extension() == ".rox")

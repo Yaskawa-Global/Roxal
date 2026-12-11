@@ -223,6 +223,32 @@ ptr<C> as(ptr<AST> p) {
 }
 
 
+namespace {
+
+// The `import` of each name, parsed as the program's own imports are. A name
+// must parse as one import and nothing else.
+std::vector<ptr<Import>> parseImportNames(const std::vector<std::string>& names)
+{
+    std::vector<ptr<Import>> imports;
+    for (const auto& name : names) {
+        std::istringstream text("import " + name + "\n");
+        ptr<AST> parsed;
+        try {
+            ASTGenerator generator {};
+            parsed = generator.ast(text, "<imports>");
+        } catch (std::exception&) {
+            parsed = nullptr;
+        }
+        const ptr<File> file = parsed != nullptr && isa<File>(parsed) ? as<File>(parsed) : nullptr;
+        if (file == nullptr || file->imports.size() != 1 || !file->declsOrStmts.empty())
+            throw std::runtime_error("invalid import name '" + name + "'");
+        imports.push_back(file->imports.front());
+    }
+    return imports;
+}
+
+} // namespace
+
 RoxalCompiler::RoxalCompiler()
     : outputBytecodeDisassembly(false)
     , cacheReadEnabled(true)
@@ -259,6 +285,11 @@ Value RoxalCompiler::compile(std::istream& source, const std::string& name,
 
     const std::string sourceName = sourceNameOverride.empty() ? name : sourceNameOverride;
 
+    // Used up here: the modules this program imports are compiled through
+    // this compiler too, and must not get them.
+    const std::vector<std::string> importNames = std::move(importNames_);
+    importNames_.clear();
+
     // Stamp a file-backed source before it is parsed (an edit landing
     // mid-compile then reads as stale next run, not as a valid cache).  This
     // covers what does not come through ensureUserModule: top-level scripts
@@ -288,6 +319,19 @@ Value RoxalCompiler::compile(std::istream& source, const std::string& name,
 
     if (!isa<File>(ast))
         throw std::runtime_error("ASTGenerator root node is not a File");
+
+    // The host's imports (setImportNames), before the program's own.
+    if (!importNames.empty()) {
+        try {
+            const auto hostImports = parseImportNames(importNames);
+            auto& imports = as<File>(ast)->imports;
+            imports.insert(imports.begin(), hostImports.begin(), hostImports.end());
+        } catch (std::exception& e) {
+            compileError(e.what());
+            clearCompileContext();
+            return function;
+        }
+    }
 
     try {
         // In REPL mode, use a persistent TypeDeducer to maintain type info across lines

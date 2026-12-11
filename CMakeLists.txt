@@ -583,6 +583,7 @@ if(ROXAL_ENABLE_GRPC)
         compiler/grpc/Connector.cpp
         compiler/grpc/GrpcStatus.cpp
         compiler/grpc/ProtoAdapter.cpp
+        compiler/grpc/WellKnownTypes.cpp
         compiler/grpc/ModuleGrpc.cpp
     )
 endif()
@@ -964,6 +965,15 @@ if(ROXAL_BUILD_TESTS AND NOT EMSCRIPTEN)
     add_executable(roxal_embedded_host_harness tests/embedded_host_harness.cpp)
     target_link_libraries(roxal_embedded_host_harness PRIVATE roxalcore)
     add_test(NAME RoxalEmbeddedHost COMMAND roxal_embedded_host_harness)
+
+    # A proto file a host imports, and a program then imports too, keeps one
+    # set of types.
+    if(ROXAL_ENABLE_GRPC)
+        add_executable(roxal_grpc_host_import_test tests/grpc_host_import_test.cpp)
+        target_link_libraries(roxal_grpc_host_import_test PRIVATE roxalcore)
+        add_test(NAME RoxalGrpcHostImport
+                 COMMAND roxal_grpc_host_import_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/grpc_import)
+    endif()
 
     # A REPL session hosted as a console: lines interrupted (host interrupt,
     # exit() typed in a line, a long wait, a debugger stop) while the session
